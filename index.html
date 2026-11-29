@@ -1,0 +1,3798 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#020617" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <title>LinkChat — Private Messaging, Tunnels &amp; Vault</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: 'Inter', system-ui, sans-serif; margin: 0; overflow: hidden; }
+    .chat-bg {
+      background-image: radial-gradient(rgba(16, 185, 129, 0.06) 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+    .tunnel-bg {
+      background-image: radial-gradient(rgba(139, 92, 246, 0.09) 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+    .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+    .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 999px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.45); }
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .msg-enter { animation: fadeSlideUp 0.16s ease-out; }
+    @keyframes pulseRec {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.12); opacity: 0.75; }
+    }
+    .rec-pulse { animation: pulseRec 1s infinite; }
+  </style>
+</head>
+<body class="bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 h-screen w-screen flex flex-col select-none">
+
+
+  <!-- Auth Screen (Sign Up / Log In) -->
+  <div id="authScreen" class="fixed inset-0 z-40 bg-slate-100 dark:bg-slate-950 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-2xl">
+      <div class="flex flex-col items-center text-center mb-5">
+        <div class="w-14 h-14 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center mb-3">
+          <i data-lucide="message-circle-heart" class="w-7 h-7"></i>
+        </div>
+        <h1 class="text-2xl font-bold tracking-tight">LinkChat</h1>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Private messaging, vanishing tunnels &amp; personal mindmap vault.</p>
+      </div>
+
+      <!-- Pending Invite Banner -->
+      <div id="pendingInviteBanner" class="hidden mb-4 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs text-center">
+        You were invited to connect with <span id="pendingInviteId" class="font-mono font-semibold"></span>. Create an account or log in to join!
+      </div>
+
+      <!-- Auth Tabs -->
+      <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 mb-5 text-xs font-medium">
+        <button id="tabSignupBtn" type="button" class="py-2 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm transition">
+          Create Account
+        </button>
+        <button id="tabLoginBtn" type="button" class="py-2 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">
+          Log In
+        </button>
+      </div>
+
+      <!-- Sign Up Form -->
+      <form id="signupForm" class="space-y-3.5">
+        <div>
+          <label for="signupName" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Pick a Nickname</label>
+          <input id="signupName" type="text" required minlength="2" maxlength="20" placeholder="e.g. rohan" autocomplete="username"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-emerald-500 text-sm focus:outline-none" />
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">We'll give you a unique ID like <span class="font-mono text-emerald-600 dark:text-emerald-400">rohan#4821</span>.</p>
+        </div>
+        <div>
+          <label for="signupPassword" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Choose a Password</label>
+          <input id="signupPassword" type="password" required minlength="4" placeholder="At least 4 characters" autocomplete="new-password"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-emerald-500 text-sm focus:outline-none" />
+        </div>
+        <label class="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 cursor-pointer">
+          <input id="signupRemember" type="checkbox" checked class="rounded border-slate-400 text-emerald-600 focus:ring-emerald-500" />
+          <span>Remember me on this device</span>
+        </label>
+        <p id="signupError" class="hidden text-xs text-rose-500"></p>
+        <button id="signupSubmitBtn" type="submit"
+          class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-sm transition shadow-sm">
+          Create My ID &amp; Start
+        </button>
+      </form>
+
+      <!-- Log In Form -->
+      <form id="loginForm" class="hidden space-y-3.5">
+        <div>
+          <label for="loginId" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Your User ID</label>
+          <input id="loginId" type="text" required placeholder="e.g. rohan#4821" autocomplete="username"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-emerald-500 text-sm font-mono focus:outline-none" />
+        </div>
+        <div>
+          <label for="loginPassword" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Password</label>
+          <input id="loginPassword" type="password" required placeholder="Enter your password" autocomplete="current-password"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-transparent focus:border-emerald-500 text-sm focus:outline-none" />
+        </div>
+        <label class="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 cursor-pointer">
+          <input id="loginRemember" type="checkbox" checked class="rounded border-slate-400 text-emerald-600 focus:ring-emerald-500" />
+          <span>Remember me on this device</span>
+        </label>
+        <p id="loginError" class="hidden text-xs text-rose-500"></p>
+        <button id="loginSubmitBtn" type="submit"
+          class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-sm transition shadow-sm">
+          Log In
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Lock Screen Overlay -->
+  <div id="lockScreen" class="hidden fixed inset-0 z-40 bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-2xl">
+      <div class="flex flex-col items-center text-center mb-6">
+        <div class="w-14 h-14 rounded-2xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center mb-3">
+          <i data-lucide="lock" class="w-7 h-7"></i>
+        </div>
+        <h2 class="text-xl font-semibold text-white">LinkChat Locked</h2>
+        <p class="text-sm text-slate-400 mt-1">Enter your password to unlock your chats.</p>
+      </div>
+      <form id="unlockForm" class="space-y-4">
+        <div>
+          <label for="unlockPassword" class="block text-xs font-medium text-slate-400 mb-1.5">Password</label>
+          <input id="unlockPassword" type="password" placeholder="Enter your password" autocomplete="current-password"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          <p id="unlockError" class="hidden text-xs text-rose-400 mt-1.5">Incorrect password. Try again.</p>
+        </div>
+        <button type="submit"
+          class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-sm transition">
+          Unlock Chats
+        </button>
+      </form>
+      <div class="mt-4 pt-4 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
+        <span id="lockUserBadge" class="font-mono">---</span>
+        <button id="signOutFromLockBtn" type="button" class="text-rose-400 hover:text-rose-300 font-medium">
+          Sign Out
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div id="mainApp" class="hidden flex-1 flex overflow-hidden h-full w-full">
+
+    <!-- Sidebar -->
+    <aside id="sidebar" class="w-full md:w-80 lg:w-96 flex-shrink-0 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col h-full">
+      <!-- Profile Header -->
+      <div class="p-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div id="myAvatar" class="w-10 h-10 rounded-full bg-emerald-600 text-white font-semibold flex items-center justify-center text-sm flex-shrink-0">
+            --
+          </div>
+          <div class="min-w-0">
+            <h2 id="myNameDisplay" class="font-semibold text-sm truncate">---</h2>
+            <button id="copyHeaderIdBtn" type="button" title="Copy your ID"
+              class="text-xs font-mono text-emerald-600 dark:text-emerald-400 hover:underline truncate block">
+              ---
+            </button>
+          </div>
+        </div>
+        <div class="flex items-center gap-1">
+          <button id="soundToggleBtn" type="button" title="Toggle message sound"
+            class="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition">
+            <i data-lucide="volume-2" id="soundOnIcon" class="w-4 h-4"></i>
+            <i data-lucide="volume-x" id="soundOffIcon" class="w-4 h-4 hidden"></i>
+          </button>
+          <button id="themeToggleBtn" type="button" title="Switch theme"
+            class="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition">
+            <i data-lucide="sun" class="w-4 h-4 hidden dark:block"></i>
+            <i data-lucide="moon" class="w-4 h-4 block dark:hidden"></i>
+          </button>
+          <button id="lockAppBtn" type="button" title="Lock app"
+            class="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition">
+            <i data-lucide="lock" class="w-4 h-4"></i>
+          </button>
+          <button id="accountBtn" type="button" title="Account"
+            class="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition">
+            <i data-lucide="user-cog" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Connection Status Bar -->
+      <div class="px-3.5 py-2 bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="connDot" class="w-2.5 h-2.5 rounded-full bg-emerald-500 flex-shrink-0"></span>
+          <span id="connLabel" class="text-xs font-medium truncate">Online · Live Sync</span>
+        </div>
+        <div class="flex items-center gap-1.5 flex-shrink-0">
+          <span id="queuePill" class="hidden text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
+            0 queued
+          </span>
+          <button id="toggleOfflineBtn" type="button"
+            class="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-slate-200/80 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 transition">
+            Go Offline
+          </button>
+        </div>
+      </div>
+
+      <!-- Sidebar Mode Tabs: Chats | Tunnels | Vault | Nearby -->
+      <div class="px-3 pt-2.5 pb-1">
+        <div class="grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-[11px] font-medium">
+          <button id="navChatsTab" type="button" class="py-1.5 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm flex items-center justify-center gap-1 transition">
+            <i data-lucide="messages-square" class="w-3.5 h-3.5"></i>
+            <span>Chats</span>
+          </button>
+          <button id="navTunnelsTab" type="button" class="py-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center justify-center gap-1 transition">
+            <i data-lucide="orbit" class="w-3.5 h-3.5"></i>
+            <span>Tunnels</span>
+            <span id="tunnelCountBadge" class="hidden px-1 rounded-full text-[9px] bg-violet-500 text-white">0</span>
+          </button>
+          <button id="navVaultTab" type="button" class="py-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center justify-center gap-1 transition">
+            <i data-lucide="network" class="w-3.5 h-3.5"></i>
+            <span>Vault</span>
+          </button>
+          <button id="navNearbyTab" type="button" class="py-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center justify-center gap-1 transition">
+            <i data-lucide="radar" class="w-3.5 h-3.5"></i>
+            <span>Nearby</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Chats Sidebar Panel -->
+      <div id="chatsSidebarPanel" class="flex-1 flex flex-col min-h-0">
+        <div class="p-3 grid grid-cols-2 gap-2 border-b border-slate-200 dark:border-slate-800">
+          <button id="shareLinkBtn" type="button"
+            class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium transition shadow-sm">
+            <i data-lucide="qr-code" class="w-3.5 h-3.5"></i>
+            <span>My Link &amp; QR</span>
+          </button>
+          <button id="addFriendBtn" type="button"
+            class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-medium transition">
+            <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+            <span>Add Friend</span>
+          </button>
+        </div>
+
+        <!-- Pending Message Requests Banner -->
+        <div id="requestsSection" class="hidden px-3 pt-2.5">
+          <div class="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 space-y-2">
+            <p class="text-[11px] font-semibold text-amber-600 dark:text-amber-300 flex items-center gap-1.5">
+              <i data-lucide="inbox" class="w-3.5 h-3.5"></i>
+              <span>Message Requests</span>
+            </p>
+            <div id="requestsList" class="space-y-1.5"></div>
+          </div>
+        </div>
+
+        <div class="px-3 pt-2.5 pb-2">
+          <div class="relative">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input id="searchChatsInput" type="text" placeholder="Search friends or IDs..."
+              class="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+        </div>
+
+        <div id="contactList" class="flex-1 overflow-y-auto scrollbar-thin px-2 pb-3 space-y-1"></div>
+      </div>
+
+      <!-- Tunnels Sidebar Panel -->
+      <div id="tunnelsSidebarPanel" class="hidden flex-1 flex flex-col min-h-0">
+        <div class="p-3 grid grid-cols-2 gap-2 border-b border-slate-200 dark:border-slate-800">
+          <button id="createTunnelBtn" type="button"
+            class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-medium transition shadow-sm">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+            <span>New Tunnel</span>
+          </button>
+          <button id="joinTunnelBtn" type="button"
+            class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-medium transition">
+            <i data-lucide="key-round" class="w-3.5 h-3.5"></i>
+            <span>Join Code</span>
+          </button>
+        </div>
+        <div class="px-3.5 py-2.5 text-[11px] text-violet-600 dark:text-violet-300 bg-violet-500/10 border-b border-violet-500/20">
+          Tunnels are temporary 1-on-1 or group rooms. Nothing is saved—once closed, everything disappears forever.
+        </div>
+        <div id="tunnelList" class="flex-1 overflow-y-auto scrollbar-thin px-2 py-2 space-y-1"></div>
+      </div>
+
+      <!-- Vault Sidebar Panel -->
+      <div id="vaultSidebarPanel" class="hidden flex-1 flex flex-col min-h-0">
+        <div class="p-3 grid grid-cols-2 gap-2 border-b border-slate-200 dark:border-slate-800">
+          <button id="openVaultNotesBtn" type="button"
+            class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-medium transition shadow-sm">
+            <i data-lucide="notebook-text" class="w-3.5 h-3.5"></i>
+            <span>My Notes</span>
+          </button>
+          <button id="openVaultGraphBtn" type="button"
+            class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-medium transition">
+            <i data-lucide="network" class="w-3.5 h-3.5 text-cyan-500"></i>
+            <span>Mindmap Web</span>
+          </button>
+        </div>
+        <div class="px-3.5 py-2.5 text-[11px] text-cyan-700 dark:text-cyan-300 bg-cyan-500/10 border-b border-cyan-500/20">
+          Just type normally—tap a Topic pill below or link notes right on the Mindmap Web. Notes with shared keywords connect automatically!
+        </div>
+        <div class="px-3 pt-2.5 pb-1 flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Your Topics</span>
+          <button id="clearVaultFilterBtn" type="button" class="hidden text-[11px] text-cyan-500 hover:underline">Show all</button>
+        </div>
+        <div id="vaultTagsList" class="flex-1 overflow-y-auto scrollbar-thin px-3 py-2 flex flex-wrap content-start gap-1.5"></div>
+      </div>
+
+      <!-- Nearby Network Radar Sidebar Panel -->
+      <div id="nearbySidebarPanel" class="hidden flex-1 flex flex-col min-h-0">
+        <div class="p-3.5 border-b border-slate-200 dark:border-slate-800 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <p class="text-xs font-semibold">Open to Nearby</p>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">Let people nearby message you without a password or link.</p>
+            </div>
+            <button id="nearbyToggleBtn" type="button"
+              class="px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 transition flex-shrink-0">
+              OFF
+            </button>
+          </div>
+          <button id="scanNearbyBtn" type="button"
+            class="w-full py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium flex items-center justify-center gap-1.5 transition shadow-sm">
+            <i data-lucide="radar" class="w-3.5 h-3.5"></i>
+            <span>Scan for Nearby People</span>
+          </button>
+        </div>
+        <div id="nearbyList" class="flex-1 overflow-y-auto scrollbar-thin px-2.5 py-2 space-y-1.5"></div>
+      </div>
+    </aside>
+
+    <!-- Main Right Pane -->
+    <main id="chatPane" class="hidden md:flex flex-1 flex-col h-full bg-slate-50 dark:bg-slate-950 chat-bg min-w-0">
+
+      <!-- Empty State -->
+      <div id="emptyChatState" class="flex-1 flex flex-col items-center justify-center p-6 text-center">
+        <div class="w-16 h-16 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center mb-4">
+          <i data-lucide="shield-check" class="w-8 h-8"></i>
+        </div>
+        <h3 class="text-lg font-semibold">Ready for private messaging</h3>
+        <p class="text-sm text-slate-500 dark:text-slate-400 max-w-sm mt-1.5">
+          Start a saved chat with a friend, open a vanishing Tunnel, or jot notes in your Mindmap Vault.
+        </p>
+        <div class="flex flex-wrap items-center justify-center gap-2.5 mt-5">
+          <button id="emptyShareBtn" type="button"
+            class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium transition shadow-sm flex items-center gap-2">
+            <i data-lucide="qr-code" class="w-4 h-4"></i>
+            <span>My Link &amp; QR</span>
+          </button>
+          <button id="emptyAddBtn" type="button"
+            class="px-4 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-medium transition flex items-center gap-2">
+            <i data-lucide="user-plus" class="w-4 h-4"></i>
+            <span>Add Friend</span>
+          </button>
+          <button id="emptyTunnelBtn" type="button"
+            class="px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition shadow-sm flex items-center gap-2">
+            <i data-lucide="orbit" class="w-4 h-4"></i>
+            <span>Open a Tunnel</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Active Regular Chat Wrapper -->
+      <div id="activeChatWrapper" class="hidden flex-1 flex flex-col h-full min-h-0">
+        <!-- Normal Chat Header -->
+        <header id="normalChatHeader" class="px-4 py-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <button id="backToListBtn" type="button" class="md:hidden p-1.5 -ml-1 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
+              <i data-lucide="arrow-left" class="w-5 h-5"></i>
+            </button>
+            <div id="activeAvatar" class="w-10 h-10 rounded-full bg-sky-600 text-white font-semibold flex items-center justify-center text-sm flex-shrink-0">
+              --
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <h2 id="activeContactName" class="font-semibold text-sm truncate">---</h2>
+                <span id="activeContactId" class="text-[11px] font-mono text-slate-500 dark:text-slate-400">---</span>
+              </div>
+              <div class="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                <span id="activeStatusDot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                <span id="activeStatusText">Connected · Private &amp; Locked</span>
+              </div>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 flex-shrink-0">
+            <button id="chatSearchToggleBtn" type="button" title="Search in this chat"
+              class="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-emerald-500 transition">
+              <i data-lucide="search" class="w-4 h-4"></i>
+            </button>
+            <button id="selectMsgsToggleBtn" type="button" title="Select multiple messages"
+              class="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-medium flex items-center gap-1.5 transition">
+              <i data-lucide="check-square" class="w-3.5 h-3.5"></i>
+              <span class="hidden sm:inline">Select</span>
+            </button>
+            <button id="syncNowBtn" type="button" title="Refresh messages"
+              class="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-emerald-500 transition">
+              <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </header>
+
+        <!-- Multi-Select Action Bar (WhatsApp-style) -->
+        <header id="selectionHeader" class="hidden px-4 py-3 bg-emerald-700 text-white flex items-center justify-between gap-2 shadow-sm">
+          <div class="flex items-center gap-2.5">
+            <button id="cancelSelectBtn" type="button" class="p-1.5 rounded-lg hover:bg-white/15 transition" title="Cancel selection">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+            <span id="selectedCountLabel" class="text-sm font-semibold">0 selected</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="editSelectedBtn" type="button" class="hidden px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-medium flex items-center gap-1.5 transition">
+              <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+              <span>Edit</span>
+            </button>
+            <button id="deleteSelectedBtn" type="button" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-medium flex items-center gap-1.5 transition">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              <span>Delete</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- In-Chat Search Bar -->
+        <div id="chatSearchBar" class="hidden px-4 py-2 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 flex-shrink-0"></i>
+          <input id="chatSearchInput" type="text" placeholder="Search messages in this chat..."
+            class="flex-1 bg-transparent text-xs text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none" />
+          <span id="chatSearchCount" class="text-[11px] text-slate-400 flex-shrink-0"></span>
+          <button id="chatSearchCloseBtn" type="button" class="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+
+        <div id="offlineBanner" class="hidden px-4 py-2 bg-amber-500/15 border-b border-amber-500/20 text-amber-700 dark:text-amber-300 text-xs flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <i data-lucide="wifi-off" class="w-4 h-4 flex-shrink-0"></i>
+            <span>You are offline. Messages save with a clock icon and send automatically when you reconnect.</span>
+          </div>
+          <button id="quickReconnectBtn" type="button" class="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-semibold hover:bg-amber-400 transition flex-shrink-0">
+            Go Online
+          </button>
+        </div>
+
+        <div id="messagesContainer" class="flex-1 overflow-y-auto scrollbar-thin p-4 space-y-3 select-text"></div>
+
+        <!-- Reply or Edit Preview Strip -->
+        <div id="composerContextBar" class="hidden px-4 py-2 bg-slate-100 dark:bg-slate-800/90 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2 text-xs">
+          <div class="min-w-0 border-l-2 border-emerald-500 pl-2.5">
+            <p id="composerContextTitle" class="font-semibold text-emerald-600 dark:text-emerald-400"></p>
+            <p id="composerContextPreview" class="text-slate-500 dark:text-slate-300 truncate"></p>
+          </div>
+          <button id="clearComposerContextBtn" type="button" class="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Burn-after-reading active hint -->
+        <div id="burnModeHint" class="hidden px-4 py-1.5 bg-orange-500/15 border-t border-orange-500/25 text-orange-600 dark:text-orange-300 text-xs flex items-center justify-between">
+          <span class="flex items-center gap-1.5">
+            <i data-lucide="flame" class="w-3.5 h-3.5"></i>
+            <strong>Burn-after-reading ON:</strong> Your next message vanishes 15 seconds after it's read.
+          </span>
+          <button id="burnOffQuickBtn" type="button" class="underline font-medium">Turn off</button>
+        </div>
+
+        <!-- Composer -->
+        <form id="messageForm" class="p-3 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center gap-1.5">
+          <button id="burnToggleBtn" type="button" title="Burn after reading (15s)"
+            class="p-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-orange-500 transition flex-shrink-0">
+            <i data-lucide="flame" class="w-4 h-4"></i>
+          </button>
+          <button id="attachFileBtn" type="button" title="Send photo or small file"
+            class="p-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-emerald-500 transition flex-shrink-0">
+            <i data-lucide="paperclip" class="w-4 h-4"></i>
+          </button>
+          <input id="fileUploadInput" type="file" class="hidden" accept="image/*,.pdf,.txt,.csv,.json,.md" />
+          <button id="voiceRecBtn" type="button" title="Record walkie-talkie voice clip"
+            class="p-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-rose-500 transition flex-shrink-0">
+            <i data-lucide="mic" class="w-4 h-4"></i>
+          </button>
+          <input id="messageInput" type="text" placeholder="Type a private message..." autocomplete="off"
+            class="flex-1 min-w-0 px-4 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          <button id="sendMsgBtn" type="submit"
+            class="px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-sm flex items-center gap-1.5 transition flex-shrink-0 shadow-sm">
+            <span id="sendMsgLabel">Send</span>
+            <i data-lucide="send" class="w-4 h-4"></i>
+          </button>
+        </form>
+      </div>
+
+      <!-- Active Tunnel Room Wrapper -->
+      <div id="activeTunnelWrapper" class="hidden flex-1 flex flex-col h-full min-h-0 tunnel-bg">
+        <header class="px-4 py-3 bg-white dark:bg-slate-900 border-b border-violet-500/30 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <button id="tunnelBackBtn" type="button" class="md:hidden p-1.5 -ml-1 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
+              <i data-lucide="arrow-left" class="w-5 h-5"></i>
+            </button>
+            <div class="w-10 h-10 rounded-full bg-violet-600 text-white flex items-center justify-center flex-shrink-0">
+              <i data-lucide="orbit" class="w-5 h-5"></i>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <h2 id="tunnelTitleCode" class="font-semibold font-mono text-sm truncate">TUN-0000</h2>
+                <button id="copyTunnelCodeBtn" type="button" title="Copy Tunnel code"
+                  class="px-2 py-0.5 rounded-md bg-violet-500/15 text-violet-600 dark:text-violet-300 text-[11px] font-medium hover:bg-violet-500/25 transition">
+                  Copy Code
+                </button>
+              </div>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">Vanishing room · Lost forever when closed</p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1.5 flex-shrink-0">
+            <button id="toggleScratchpadBtn" type="button" title="Shared Scratchpad"
+              class="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-medium flex items-center gap-1.5 transition">
+              <i data-lucide="notebook-pen" class="w-3.5 h-3.5 text-violet-500"></i>
+              <span class="hidden sm:inline">Scratchpad</span>
+            </button>
+            <button id="openPollModalBtn" type="button" title="Create Quick Poll"
+              class="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-medium flex items-center gap-1.5 transition">
+              <i data-lucide="bar-chart-3" class="w-3.5 h-3.5 text-violet-500"></i>
+              <span class="hidden sm:inline">Poll</span>
+            </button>
+            <button id="closeWipeTunnelBtn" type="button" title="Close and erase tunnel forever"
+              class="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-medium flex items-center gap-1 transition shadow-sm">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              <span>Close &amp; Wipe</span>
+            </button>
+          </div>
+        </header>
+
+        <div id="scratchpadDrawer" class="hidden px-4 py-3 bg-violet-50 dark:bg-slate-900/95 border-b border-violet-500/25">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-semibold text-violet-700 dark:text-violet-300 flex items-center gap-1.5">
+              <i data-lucide="notebook-pen" class="w-3.5 h-3.5"></i>
+              Shared Tunnel Scratchpad (wipes when tunnel closes)
+            </span>
+            <span id="scratchpadStatus" class="text-[11px] text-slate-500 dark:text-slate-400">Synced</span>
+          </div>
+          <textarea id="scratchpadInput" rows="3" placeholder="Type or paste shared notes here — everyone in this Tunnel sees updates..."
+            class="w-full p-2.5 rounded-xl bg-white dark:bg-slate-950 border border-violet-300/60 dark:border-violet-500/30 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-violet-500 resize-none select-text"></textarea>
+        </div>
+
+        <div id="tunnelMessagesContainer" class="flex-1 overflow-y-auto scrollbar-thin p-4 space-y-3 select-text"></div>
+
+        <form id="tunnelMessageForm" class="p-3 bg-white dark:bg-slate-900 border-t border-violet-500/25 flex items-center gap-2">
+          <input id="tunnelMessageInput" type="text" placeholder="Message inside this temporary tunnel..." autocomplete="off"
+            class="flex-1 px-4 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-500" />
+          <button type="submit"
+            class="px-4 py-2.5 rounded-2xl bg-violet-600 hover:bg-violet-500 text-white font-medium text-sm flex items-center gap-1.5 transition flex-shrink-0 shadow-sm">
+            <span>Send</span>
+            <i data-lucide="send" class="w-4 h-4"></i>
+          </button>
+        </form>
+      </div>
+
+      <!-- Personal Vault & Mindmap Wrapper -->
+      <div id="activeVaultWrapper" class="hidden flex-1 flex flex-col h-full min-h-0">
+        <header class="px-4 py-3 bg-white dark:bg-slate-900 border-b border-cyan-500/30 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <button id="vaultBackBtn" type="button" class="md:hidden p-1.5 -ml-1 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
+              <i data-lucide="arrow-left" class="w-5 h-5"></i>
+            </button>
+            <div class="w-10 h-10 rounded-full bg-cyan-600 text-white flex items-center justify-center flex-shrink-0">
+              <i data-lucide="network" class="w-5 h-5"></i>
+            </div>
+            <div class="min-w-0">
+              <h2 class="font-semibold text-sm truncate">Personal Vault</h2>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">Private self-notes · Auto-linked into your Mindmap</p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-medium flex-shrink-0">
+            <button id="vaultModeNotesBtn" type="button" class="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm transition">
+              Notes
+            </button>
+            <button id="vaultModeGraphBtn" type="button" class="px-3 py-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">
+              Mindmap Web
+            </button>
+          </div>
+        </header>
+
+        <div id="vaultNotesView" class="flex-1 flex flex-col min-h-0">
+          <div id="vaultFilterBanner" class="hidden px-4 py-2 bg-cyan-500/15 border-b border-cyan-500/20 text-cyan-700 dark:text-cyan-300 text-xs flex items-center justify-between">
+            <span>Filtered by <strong id="vaultFilterName" class="font-mono"></strong></span>
+            <button id="vaultClearBannerBtn" type="button" class="underline font-medium">Clear filter</button>
+          </div>
+          <div id="vaultMessagesContainer" class="flex-1 overflow-y-auto scrollbar-thin p-4 space-y-3 select-text"></div>
+        </div>
+
+        <div id="vaultGraphView" class="hidden flex-1 relative flex flex-col min-h-0 bg-slate-950">
+          <div class="absolute top-3 left-3 right-3 z-10 flex items-center justify-between gap-2 pointer-events-none">
+            <div class="pointer-events-auto flex items-center gap-2 bg-slate-900/90 backdrop-blur border border-slate-800 rounded-xl px-3 py-1.5 shadow-lg">
+              <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400"></i>
+              <input id="graphSearchInput" type="text" placeholder="Highlight note or topic..."
+                class="bg-transparent text-xs text-white placeholder-slate-400 focus:outline-none w-36 sm:w-48" />
+            </div>
+            <div class="pointer-events-auto flex items-center gap-1.5">
+              <span class="hidden sm:inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-slate-900/90 border border-slate-800 text-[11px] text-slate-300">
+                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-cyan-400"></span>Topic</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-slate-300"></span>Note</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-400"></span>Auto-link</span>
+              </span>
+              <button id="graphResetBtn" type="button"
+                class="px-2.5 py-1.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-xs text-slate-200 transition shadow-lg">
+                Reset
+              </button>
+            </div>
+          </div>
+
+          <canvas id="vaultGraphCanvas" class="w-full h-full block cursor-grab active:cursor-grabbing"></canvas>
+
+          <div id="graphNodeCard" class="hidden absolute bottom-3 left-3 right-3 sm:right-auto sm:max-w-sm z-10 bg-slate-900/95 backdrop-blur border border-cyan-500/35 rounded-2xl p-3.5 shadow-2xl text-slate-100">
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <span id="graphNodeType" class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300">Note</span>
+              <button id="closeGraphCardBtn" type="button" class="p-1 rounded-lg text-slate-400 hover:bg-slate-800">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            <p id="graphNodeTitle" class="font-semibold text-sm text-white"></p>
+            <p id="graphNodeBody" class="text-xs text-slate-300 mt-1 whitespace-pre-wrap max-h-28 overflow-y-auto scrollbar-thin"></p>
+            <div id="graphLinkControls" class="hidden mt-3 pt-2.5 border-t border-slate-800 flex items-center gap-1.5">
+              <select id="graphLinkTargetSelect" class="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs text-slate-100 focus:outline-none"></select>
+              <button id="graphLinkConnectBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-medium transition flex-shrink-0">
+                Link
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Topic Picker Bar -->
+        <div class="px-3 pt-2 pb-1.5 bg-white dark:bg-slate-900 border-t border-cyan-500/25 flex items-center gap-1.5 overflow-x-auto scrollbar-thin">
+          <span class="text-[11px] font-medium text-slate-400 flex-shrink-0">Topic:</span>
+          <div id="vaultTopicPicker" class="flex items-center gap-1.5 flex-nowrap"></div>
+          <form id="newTopicInlineForm" class="hidden flex items-center gap-1 flex-shrink-0">
+            <input id="newTopicInlineInput" type="text" maxlength="20" placeholder="Topic name..."
+              class="w-24 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-cyan-500" />
+            <button type="submit" class="px-2 py-0.5 rounded-full bg-cyan-600 text-white text-[11px] font-medium">Add</button>
+          </form>
+          <button id="addTopicPillBtn" type="button"
+            class="px-2.5 py-0.5 rounded-full border border-dashed border-slate-400/60 text-slate-500 dark:text-slate-400 hover:border-cyan-500 hover:text-cyan-500 text-[11px] font-medium flex-shrink-0 transition">
+            + New Topic
+          </button>
+        </div>
+
+        <form id="vaultMessageForm" class="px-3 pb-3 pt-1.5 bg-white dark:bg-slate-900 flex items-center gap-2">
+          <input id="vaultMessageInput" type="text" placeholder="Type any note or idea — no special symbols needed..." autocomplete="off"
+            class="flex-1 px-4 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500" />
+          <button type="submit"
+            class="px-4 py-2.5 rounded-2xl bg-cyan-600 hover:bg-cyan-500 text-white font-medium text-sm flex items-center gap-1.5 transition flex-shrink-0 shadow-sm">
+            <span>Save</span>
+            <i data-lucide="plus" class="w-4 h-4"></i>
+          </button>
+        </form>
+      </div>
+    </main>
+  </div>
+
+  <!-- Modal: Share Link & QR (with One-Time Link option) -->
+  <div id="shareModal" class="hidden fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="font-semibold text-base">Share Your Link or QR</h3>
+        <button data-close-modal="shareModal" type="button" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="flex flex-col items-center p-4 rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 mb-4">
+        <div id="qrBox" class="bg-white p-3 rounded-xl shadow-sm"></div>
+        <div class="mt-3 text-center">
+          <p id="shareNameLabel" class="font-semibold text-sm">---</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Your ID: <span id="shareIdLabel" class="font-mono font-semibold text-emerald-600 dark:text-emerald-400">---</span></p>
+        </div>
+      </div>
+      <div class="space-y-2.5">
+        <div>
+          <label id="inviteLinkLabel" class="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">Standard Invite Link</label>
+          <div class="flex gap-2">
+            <input id="inviteLinkField" type="text" readonly
+              class="flex-1 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-mono text-slate-700 dark:text-slate-300 focus:outline-none" />
+            <button id="copyInviteLinkBtn" type="button"
+              class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium transition flex items-center gap-1.5">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              <span>Copy</span>
+            </button>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="generateOneTimeLinkBtn" type="button"
+            class="py-2 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 text-xs font-medium transition">
+            One-Time Link
+          </button>
+          <button id="copyIdOnlyBtn" type="button"
+            class="py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-medium transition">
+            Copy User ID
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Add Friend -->
+  <div id="addFriendModal" class="hidden fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="font-semibold text-base">Connect with a Friend</h3>
+        <button data-close-modal="addFriendModal" type="button" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <form id="addFriendForm" class="space-y-3.5">
+        <div>
+          <label for="friendIdOrLinkInput" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Friend's User ID or Invite Link</label>
+          <input id="friendIdOrLinkInput" type="text" required placeholder="e.g. sam#4821 or paste their link"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+        <p id="addFriendError" class="hidden text-xs text-rose-500"></p>
+        <button id="addFriendSubmitBtn" type="submit"
+          class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium transition">
+          Connect &amp; Start Chat
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Join Tunnel -->
+  <div id="joinTunnelModal" class="hidden fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="font-semibold text-base">Join a Tunnel</h3>
+        <button data-close-modal="joinTunnelModal" type="button" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <form id="joinTunnelForm" class="space-y-3.5">
+        <div>
+          <label for="joinTunnelCodeInput" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">One-Time Tunnel Code</label>
+          <input id="joinTunnelCodeInput" type="text" required placeholder="e.g. TUN-4829AB"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-violet-500" />
+        </div>
+        <p id="joinTunnelError" class="hidden text-xs text-rose-500"></p>
+        <button id="joinTunnelSubmitBtn" type="submit"
+          class="w-full py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition">
+          Enter Tunnel
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Quick Poll -->
+  <div id="pollModal" class="hidden fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="font-semibold text-base">Create Quick Poll</h3>
+        <button data-close-modal="pollModal" type="button" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <form id="pollForm" class="space-y-3">
+        <div>
+          <label for="pollQuestionInput" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Question</label>
+          <input id="pollQuestionInput" type="text" required placeholder="e.g. Where should we meet?"
+            class="w-full px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500" />
+        </div>
+        <div class="space-y-2">
+          <input id="pollOpt1" type="text" required placeholder="Option 1" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500" />
+          <input id="pollOpt2" type="text" required placeholder="Option 2" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500" />
+          <input id="pollOpt3" type="text" placeholder="Option 3 (optional)" class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500" />
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition">
+          Drop Poll in Tunnel
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Account (with Edit Name & Change Password) -->
+  <div id="accountModal" class="hidden fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xl max-h-[90vh] overflow-y-auto scrollbar-thin">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="font-semibold text-base">Your Account</h3>
+        <button data-close-modal="accountModal" type="button" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 mb-4 flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <p id="accountNameLabel" class="font-semibold text-base truncate">---</p>
+          <p id="accountIdLabel" class="text-xs font-mono text-emerald-600 dark:text-emerald-400 truncate">---</p>
+        </div>
+        <button id="accountCopyIdBtn" type="button"
+          class="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-xs font-medium flex-shrink-0 transition">
+          Copy ID
+        </button>
+      </div>
+
+      <form id="updateAccountForm" class="space-y-3 pb-4 mb-4 border-b border-slate-200 dark:border-slate-800">
+        <div>
+          <label for="accountEditNameInput" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Display Name</label>
+          <input id="accountEditNameInput" type="text" required minlength="2" maxlength="20"
+            class="w-full px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+        <div>
+          <label for="accountNewPassInput" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">New Password (leave blank to keep current)</label>
+          <input id="accountNewPassInput" type="password" minlength="4" placeholder="Enter new password"
+            class="w-full px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+        </div>
+        <p id="accountUpdateMsg" class="hidden text-xs"></p>
+        <button id="accountSaveBtn" type="submit"
+          class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium transition">
+          Save Changes
+        </button>
+      </form>
+
+      <button id="signOutBtn" type="button"
+        class="w-full py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-medium transition">
+        Sign Out of This Device
+      </button>
+    </div>
+  </div>
+
+  <!-- Modal: Delete Messages (Delete for Me / Delete for Everyone) -->
+  <div id="deleteChoiceModal" class="hidden fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xl">
+      <h3 class="font-semibold text-base mb-1">Delete messages?</h3>
+      <p id="deleteChoiceSubtitle" class="text-xs text-slate-500 dark:text-slate-400 mb-4"></p>
+      <div class="space-y-2">
+        <button id="confirmDeleteForAllBtn" type="button"
+          class="hidden w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-medium transition">
+          Delete for Everyone
+        </button>
+        <button id="confirmDeleteForMeBtn" type="button"
+          class="w-full py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-900 dark:text-slate-100 text-xs font-medium transition">
+          Delete for Me
+        </button>
+        <button data-close-modal="deleteChoiceModal" type="button"
+          class="w-full py-2 rounded-xl text-xs text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 transition">
+          Cancel
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // --- Connected Supabase Database ---
+      const SUPABASE_URL = 'https://czqhyihqewcdogmawmit.supabase.co';
+      const SUPABASE_KEY = 'sb_publishable_L_xi00mBhIm5fNryRR9R7w_m48MZFSq';
+
+      // --- Storage (Remember Me: IndexedDB/localStorage vs sessionStorage) ---
+      const STORAGE_KEY = 'linkchat_v1_live';
+      let idbDb = null;
+      let rememberMe = true;
+
+      function openLocalDB() {
+        return new Promise((resolve) => {
+          try {
+            if (!window.indexedDB) return resolve(null);
+            const req = indexedDB.open('LinkChatV1DB', 1);
+            req.onupgradeneeded = (e) => {
+              const db = e.target.result;
+              if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
+            };
+            req.onsuccess = (e) => { idbDb = e.target.result; resolve(idbDb); };
+            req.onerror = () => resolve(null);
+          } catch (_) {
+            resolve(null);
+          }
+        });
+      }
+
+      function clearPersistentStorage() {
+        try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+        if (idbDb) {
+          try {
+            const tx = idbDb.transaction('kv', 'readwrite');
+            tx.objectStore('kv').delete(STORAGE_KEY);
+          } catch (_) {}
+        }
+      }
+
+      function saveLocal(data) {
+        const str = JSON.stringify(data);
+        if (!rememberMe) {
+          try { sessionStorage.setItem(STORAGE_KEY, str); } catch (_) {}
+          clearPersistentStorage();
+          return;
+        }
+        try { localStorage.setItem(STORAGE_KEY, str); } catch (_) {}
+        try { sessionStorage.removeItem(STORAGE_KEY); } catch (_) {}
+        if (idbDb) {
+          try {
+            const tx = idbDb.transaction('kv', 'readwrite');
+            tx.objectStore('kv').put(str, STORAGE_KEY);
+          } catch (_) {}
+        }
+      }
+
+      function loadLocal() {
+        return new Promise((resolve) => {
+          try {
+            const sess = sessionStorage.getItem(STORAGE_KEY);
+            if (sess) { rememberMe = false; return resolve(JSON.parse(sess)); }
+          } catch (_) {}
+
+          if (idbDb) {
+            try {
+              const tx = idbDb.transaction('kv', 'readonly');
+              const req = tx.objectStore('kv').get(STORAGE_KEY);
+              req.onsuccess = () => {
+                if (req.result) {
+                  try { return resolve(JSON.parse(req.result)); } catch (_) {}
+                }
+                resolve(loadFallback());
+              };
+              req.onerror = () => resolve(loadFallback());
+              return;
+            } catch (_) {}
+          }
+          resolve(loadFallback());
+        });
+      }
+
+      function loadFallback() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          return raw ? JSON.parse(raw) : null;
+        } catch (_) {
+          return null;
+        }
+      }
+
+      // --- Supabase REST Helper ---
+      async function dbRequest(path, options = {}) {
+        const headers = Object.assign({
+          'apikey': SUPABASE_KEY,
+          'Content-Type': 'application/json'
+        }, options.headers || {});
+        const res = await fetch(SUPABASE_URL + '/rest/v1/' + path, {
+          method: options.method || 'GET',
+          headers,
+          body: options.body ? JSON.stringify(options.body) : undefined
+        });
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          throw new Error(errText || ('Database error ' + res.status));
+        }
+        const text = await res.text();
+        return text ? JSON.parse(text) : null;
+      }
+
+      // --- End-to-End Encryption ---
+      const enc = new TextEncoder();
+      const dec = new TextDecoder();
+
+      function toBase64(bytes) {
+        let bin = '';
+        const arr = new Uint8Array(bytes);
+        for (let i = 0; i < arr.length; i++) bin += String.fromCharCode(arr[i]);
+        return btoa(bin);
+      }
+
+      function fromBase64(b64) {
+        const bin = atob(b64);
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        return arr;
+      }
+
+      async function hashPassword(password, userId) {
+        const data = enc.encode('linkchat::' + userId.toLowerCase() + '::' + password);
+        const buf = await crypto.subtle.digest('SHA-256', data);
+        return toBase64(buf);
+      }
+
+      async function derivePasswordKey(password, saltBytes) {
+        const baseKey = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveKey']);
+        return crypto.subtle.deriveKey(
+          { name: 'PBKDF2', salt: saltBytes, iterations: 100000, hash: 'SHA-256' },
+          baseKey,
+          { name: 'AES-GCM', length: 256 },
+          false,
+          ['encrypt', 'decrypt']
+        );
+      }
+
+      async function generateEncryptedKeyBundle(password) {
+        const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey']);
+        const pubJwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
+        const privJwk = await crypto.subtle.exportKey('jwk', pair.privateKey);
+        const salt = crypto.getRandomValues(new Uint8Array(16));
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const wrapKey = await derivePasswordKey(password, salt);
+        const encPriv = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, wrapKey, enc.encode(JSON.stringify(privJwk)));
+        return {
+          pubJwk,
+          privJwk,
+          storedBundle: JSON.stringify({ pub: pubJwk, encPriv: toBase64(encPriv), salt: toBase64(salt), iv: toBase64(iv) })
+        };
+      }
+
+      async function unlockKeyBundle(storedBundleStr, password) {
+        const bundle = JSON.parse(storedBundleStr);
+        const wrapKey = await derivePasswordKey(password, fromBase64(bundle.salt));
+        const plainBuf = await crypto.subtle.decrypt(
+          { name: 'AES-GCM', iv: fromBase64(bundle.iv) },
+          wrapKey,
+          fromBase64(bundle.encPriv)
+        );
+        return { pubJwk: bundle.pub, privJwk: JSON.parse(dec.decode(plainBuf)) };
+      }
+
+      const sharedKeyCache = new Map();
+
+      async function getSharedChatKey(myPrivJwk, peerPubJwk, peerId) {
+        if (sharedKeyCache.has(peerId)) return sharedKeyCache.get(peerId);
+        const myPriv = await crypto.subtle.importKey('jwk', myPrivJwk, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveKey']);
+        const peerPub = await crypto.subtle.importKey('jwk', peerPubJwk, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+        const aesKey = await crypto.subtle.deriveKey(
+          { name: 'ECDH', public: peerPub },
+          myPriv,
+          { name: 'AES-GCM', length: 256 },
+          false,
+          ['encrypt', 'decrypt']
+        );
+        sharedKeyCache.set(peerId, aesKey);
+        return aesKey;
+      }
+
+      async function encryptForPeer(plainString, myPrivJwk, peerPubJwk, peerId) {
+        const key = await getSharedChatKey(myPrivJwk, peerPubJwk, peerId);
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const buf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(plainString));
+        return { ciphertext: toBase64(buf), iv: toBase64(iv) };
+      }
+
+      async function decryptFromPeer(ciphertext, ivB64, myPrivJwk, peerPubJwk, peerId) {
+        try {
+          const key = await getSharedChatKey(myPrivJwk, peerPubJwk, peerId);
+          const buf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromBase64(ivB64) }, key, fromBase64(ciphertext));
+          return dec.decode(buf);
+        } catch (_) {
+          return '[Unable to unlock message]';
+        }
+      }
+
+      async function getTunnelKey(code) {
+        const hash = await crypto.subtle.digest('SHA-256', enc.encode('tunnel-v2::' + code.toUpperCase()));
+        return crypto.subtle.importKey('raw', hash, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+      }
+
+      async function encryptForTunnel(obj, code) {
+        const key = await getTunnelKey(code);
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const buf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(JSON.stringify(obj)));
+        return { ciphertext: toBase64(buf), iv: toBase64(iv) };
+      }
+
+      async function decryptFromTunnel(ciphertext, ivB64, code) {
+        try {
+          const key = await getTunnelKey(code);
+          const buf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromBase64(ivB64) }, key, fromBase64(ciphertext));
+          return JSON.parse(dec.decode(buf));
+        } catch (_) {
+          return null;
+        }
+      }
+
+      // --- Helpers ---
+      function makeDiscordId(name) {
+        const clean = name.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12) || 'user';
+        return `${clean}#${Math.floor(1000 + Math.random() * 9000)}`;
+      }
+
+      function makeTunnelCode(prefix = 'TUN') {
+        const num = Math.floor(1000 + Math.random() * 9000);
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+        const tail = chars[Math.floor(Math.random() * chars.length)] + chars[Math.floor(Math.random() * chars.length)];
+        return `${prefix}-${num}${tail}`;
+      }
+
+      function pairLinkId(a, b) {
+        return [a.toLowerCase(), b.toLowerCase()].sort().join('::');
+      }
+
+      function getInitials(name) {
+        const parts = (name || 'U').trim().split(/\s+/);
+        return ((parts[0]?.[0] || '') + (parts[1]?.[0] || parts[0]?.[1] || '')).toUpperCase();
+      }
+
+      function formatTime(ts) {
+        return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function colorForId(id) {
+        const palette = ['bg-emerald-600', 'bg-sky-600', 'bg-violet-600', 'bg-rose-600', 'bg-amber-600', 'bg-indigo-600', 'bg-teal-600'];
+        let sum = 0;
+        for (let i = 0; i < id.length; i++) sum += id.charCodeAt(i);
+        return palette[sum % palette.length];
+      }
+
+      function showToast() {
+        // Top-right pop-up notifications intentionally disabled per user preference
+      }
+
+      function playChime() {
+        if (!state.soundOn) return;
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          const ctx = new AudioCtx();
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(660, ctx.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.09);
+          gain.gain.setValueAtTime(0.06, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.22);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.23);
+        } catch (_) {}
+      }
+
+      function flashButtonLabel(btnEl, tempText) {
+        if (!btnEl) return;
+        const orig = btnEl.textContent;
+        btnEl.textContent = tempText;
+        setTimeout(() => { btnEl.textContent = orig; }, 1400);
+      }
+
+      function copyText(text, _unused, btnEl) {
+        const done = () => { if (btnEl) flashButtonLabel(btnEl, 'Copied!'); };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+        } else {
+          fallbackCopy(text, done);
+        }
+      }
+
+      function fallbackCopy(text, done) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); if (done) done(); } catch (_) {}
+        ta.remove();
+      }
+
+      // --- Persistent State ---
+      let state = {
+        theme: 'dark',
+        soundOn: true,
+        offline: false,
+        locked: false,
+        openToNearby: false,
+        user: null,
+        activeContactId: null,
+        contacts: [],
+        pendingRequests: [],
+        ignoredIds: [],
+        unreadCounts: {},
+        deletedForMe: [],
+        messages: {},
+        vaultNotes: []
+      };
+
+      // --- Ephemeral Runtime State ---
+      let sidebarTab = 'chats';
+      let activeTunnelCode = null;
+      let tunnels = {};
+      let vaultOpen = false;
+      let vaultViewMode = 'notes';
+      let vaultActiveFilter = null;
+      let selectedNoteTopic = '';
+      let customTopics = ['Ideas', 'To-Do', 'Links'];
+      let nearbyPeers = [];
+
+      let burnModeOn = false;
+      let selectionMode = false;
+      const selectedMsgIds = new Set();
+      let activeMenuMsgId = null;
+      let chatSearchQuery = '';
+      let replyTarget = null; // { id, senderName, text }
+      let editingMsg = null;  // { id, contactId }
+
+      let mediaRecorder = null;
+      let audioChunks = [];
+      let isRecording = false;
+      let recTimeout = null;
+
+      const burnTimers = new Map();
+      const deletedMsgIds = new Set();
+      const deletedVaultIds = new Set();
+      const sentReceipts = new Set(); // "msgId:state"
+
+      let pendingPairId = null;
+      let pendingOneTimeCode = null;
+      let pollTimer = null;
+      let burnTickTimer = null;
+      let scratchpadDebounce = null;
+      let isSyncing = false;
+
+      function persist() {
+        saveLocal(state);
+      }
+
+      // --- Status Ticks Renderer (Clock / 1 grey / 2 grey / 2 blue) ---
+      function renderStatusTick(status) {
+        if (status === 'queued') {
+          return '<span class="inline-flex items-center text-amber-200" title="Not sent yet (queued)">🕒</span>';
+        }
+        if (status === 'sent') {
+          return '<span class="inline-flex items-center text-slate-300/80 font-semibold" title="Sent (not yet delivered)">✓</span>';
+        }
+        if (status === 'delivered') {
+          return '<span class="inline-flex items-center text-slate-300/90 font-semibold" title="Delivered">✓✓</span>';
+        }
+        if (status === 'seen') {
+          return '<span class="inline-flex items-center text-sky-300 font-bold" title="Seen">✓✓</span>';
+        }
+        return '<span class="text-slate-300/80">✓</span>';
+      }
+
+      // --- Rendering ---
+      function renderTheme() {
+        document.documentElement.classList.toggle('dark', state.theme === 'dark');
+        const onIcon = document.getElementById('soundOnIcon');
+        const offIcon = document.getElementById('soundOffIcon');
+        if (onIcon && offIcon) {
+          onIcon.classList.toggle('hidden', !state.soundOn);
+          offIcon.classList.toggle('hidden', state.soundOn);
+        }
+      }
+
+      function renderShellVisibility() {
+        const signedIn = Boolean(state.user);
+        document.getElementById('authScreen').classList.toggle('hidden', signedIn);
+        document.getElementById('mainApp').classList.toggle('hidden', !signedIn);
+        document.getElementById('lockScreen').classList.toggle('hidden', !(signedIn && state.locked));
+
+        if (!signedIn && pendingPairId) {
+          document.getElementById('pendingInviteId').textContent = pendingPairId;
+          document.getElementById('pendingInviteBanner').classList.remove('hidden');
+        } else {
+          document.getElementById('pendingInviteBanner').classList.add('hidden');
+        }
+      }
+
+      function renderProfile() {
+        if (!state.user) return;
+        document.getElementById('myNameDisplay').textContent = state.user.name;
+        document.getElementById('copyHeaderIdBtn').textContent = state.user.id;
+        document.getElementById('myAvatar').textContent = getInitials(state.user.name);
+        document.getElementById('lockUserBadge').textContent = state.user.id;
+        document.getElementById('accountNameLabel').textContent = state.user.name;
+        document.getElementById('accountIdLabel').textContent = state.user.id;
+      }
+
+      function renderSidebarTabs() {
+        document.getElementById('chatsSidebarPanel').classList.toggle('hidden', sidebarTab !== 'chats');
+        document.getElementById('tunnelsSidebarPanel').classList.toggle('hidden', sidebarTab !== 'tunnels');
+        document.getElementById('vaultSidebarPanel').classList.toggle('hidden', sidebarTab !== 'vault');
+        document.getElementById('nearbySidebarPanel').classList.toggle('hidden', sidebarTab !== 'nearby');
+
+        const inactive = 'py-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white flex items-center justify-center gap-1 transition';
+        document.getElementById('navChatsTab').className = sidebarTab === 'chats'
+          ? 'py-1.5 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm flex items-center justify-center gap-1 transition' : inactive;
+        document.getElementById('navTunnelsTab').className = sidebarTab === 'tunnels'
+          ? 'py-1.5 rounded-lg bg-violet-600 text-white shadow-sm flex items-center justify-center gap-1 transition' : inactive;
+        document.getElementById('navVaultTab').className = sidebarTab === 'vault'
+          ? 'py-1.5 rounded-lg bg-cyan-600 text-white shadow-sm flex items-center justify-center gap-1 transition' : inactive;
+        document.getElementById('navNearbyTab').className = sidebarTab === 'nearby'
+          ? 'py-1.5 rounded-lg bg-sky-600 text-white shadow-sm flex items-center justify-center gap-1 transition' : inactive;
+
+        const count = Object.keys(tunnels).length;
+        const badge = document.getElementById('tunnelCountBadge');
+        badge.textContent = String(count);
+        badge.classList.toggle('hidden', count === 0);
+      }
+
+      function countQueued() {
+        let total = 0;
+        Object.values(state.messages).forEach((arr) => {
+          arr.forEach((m) => { if (m.status === 'queued') total++; });
+        });
+        return total;
+      }
+
+      function renderConnectionBar() {
+        const dot = document.getElementById('connDot');
+        const label = document.getElementById('connLabel');
+        const toggleBtn = document.getElementById('toggleOfflineBtn');
+        const banner = document.getElementById('offlineBanner');
+        const activeDot = document.getElementById('activeStatusDot');
+        const activeText = document.getElementById('activeStatusText');
+
+        if (state.offline) {
+          dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-500 flex-shrink-0';
+          label.textContent = 'Offline · Queueing locally';
+          toggleBtn.textContent = 'Go Online';
+          banner.classList.remove('hidden');
+          activeDot.className = 'w-2 h-2 rounded-full bg-amber-500';
+          activeText.textContent = 'Offline · Saving to device';
+        } else {
+          dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 flex-shrink-0';
+          label.textContent = 'Online · Live Sync';
+          toggleBtn.textContent = 'Go Offline';
+          banner.classList.add('hidden');
+          activeDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+          activeText.textContent = 'Connected · Private & Locked';
+        }
+
+        const q = countQueued();
+        const pill = document.getElementById('queuePill');
+        if (q > 0) {
+          pill.textContent = q + ' queued';
+          pill.classList.remove('hidden');
+        } else {
+          pill.classList.add('hidden');
+        }
+      }
+
+      function renderBurnToggle() {
+        const btn = document.getElementById('burnToggleBtn');
+        const hint = document.getElementById('burnModeHint');
+        if (burnModeOn) {
+          btn.className = 'p-2.5 rounded-2xl bg-orange-500 text-white shadow-sm transition flex-shrink-0';
+          hint.classList.remove('hidden');
+        } else {
+          btn.className = 'p-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-orange-500 transition flex-shrink-0';
+          hint.classList.add('hidden');
+        }
+      }
+
+      function renderComposerContext() {
+        const bar = document.getElementById('composerContextBar');
+        const title = document.getElementById('composerContextTitle');
+        const preview = document.getElementById('composerContextPreview');
+        const sendLabel = document.getElementById('sendMsgLabel');
+
+        if (editingMsg) {
+          bar.classList.remove('hidden');
+          title.textContent = 'Editing message';
+          preview.textContent = editingMsg.originalText;
+          sendLabel.textContent = 'Save';
+        } else if (replyTarget) {
+          bar.classList.remove('hidden');
+          title.textContent = 'Replying to ' + replyTarget.senderName;
+          preview.textContent = replyTarget.text;
+          sendLabel.textContent = 'Send';
+        } else {
+          bar.classList.add('hidden');
+          sendLabel.textContent = 'Send';
+        }
+      }
+
+      function renderSelectionBar() {
+        const normalH = document.getElementById('normalChatHeader');
+        const selH = document.getElementById('selectionHeader');
+        const editBtn = document.getElementById('editSelectedBtn');
+        const countLabel = document.getElementById('selectedCountLabel');
+
+        if (!selectionMode) {
+          normalH.classList.remove('hidden');
+          selH.classList.add('hidden');
+          return;
+        }
+        normalH.classList.add('hidden');
+        selH.classList.remove('hidden');
+        countLabel.textContent = `${selectedMsgIds.size} selected`;
+
+        // Allow Edit when exactly 1 text message sent by me is selected
+        let canEdit = false;
+        if (selectedMsgIds.size === 1 && state.activeContactId) {
+          const onlyId = [...selectedMsgIds][0];
+          const msg = (state.messages[state.activeContactId] || []).find((m) => m.id === onlyId);
+          if (msg && msg.sender === state.user.id && !msg.mediaType) canEdit = true;
+        }
+        editBtn.classList.toggle('hidden', !canEdit);
+      }
+
+      function renderRequests() {
+        const section = document.getElementById('requestsSection');
+        const list = document.getElementById('requestsList');
+        const reqs = state.pendingRequests || [];
+        section.classList.toggle('hidden', reqs.length === 0);
+        list.innerHTML = '';
+
+        reqs.forEach((r) => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between gap-2 bg-white dark:bg-slate-900 p-2 rounded-lg border border-slate-200 dark:border-slate-800';
+          row.innerHTML = `
+            <div class="min-w-0">
+              <p class="text-xs font-semibold truncate">${escapeHtml(r.name)}</p>
+              <p class="text-[10px] font-mono text-slate-400 truncate">${escapeHtml(r.id)}</p>
+            </div>
+            <div class="flex items-center gap-1 flex-shrink-0">
+              <button type="button" data-accept-req="${escapeHtml(r.id)}" class="px-2 py-1 rounded-md bg-emerald-600 text-white text-[11px] font-medium">Accept</button>
+              <button type="button" data-ignore-req="${escapeHtml(r.id)}" class="px-2 py-1 rounded-md bg-slate-200 dark:bg-slate-800 text-[11px]">Ignore</button>
+            </div>
+          `;
+          row.querySelector('[data-accept-req]').addEventListener('click', async () => {
+            state.pendingRequests = state.pendingRequests.filter((x) => x.id !== r.id);
+            if (!state.contacts.some((c) => c.id === r.id)) {
+              state.contacts.unshift({ id: r.id, name: r.name, pubJwk: r.pubJwk });
+              if (!state.messages[r.id]) state.messages[r.id] = [];
+            }
+            persist();
+            renderRequests();
+            renderContacts();
+            selectContact(r.id);
+            showToast('Accepted ' + r.name);
+            // Save acceptance in Supabase so logging in again never re-asks
+            if (!state.offline && state.user) {
+              dbRequest('links', {
+                method: 'POST',
+                headers: { 'Prefer': 'resolution=ignore-duplicates,return=minimal' },
+                body: { link_id: 'acc::' + pairLinkId(state.user.id, r.id) + '::' + state.user.id, user_a: state.user.id, user_b: r.id }
+              }).catch(() => {});
+            }
+          });
+          row.querySelector('[data-ignore-req]').addEventListener('click', () => {
+            state.pendingRequests = state.pendingRequests.filter((x) => x.id !== r.id);
+            if (!state.ignoredIds.includes(r.id)) state.ignoredIds.push(r.id);
+            persist();
+            renderRequests();
+            showToast('Request ignored');
+            if (!state.offline && state.user) {
+              dbRequest(`links?link_id=eq.${encodeURIComponent(pairLinkId(state.user.id, r.id))}`, { method: 'DELETE' }).catch(() => {});
+            }
+          });
+          list.appendChild(row);
+        });
+      }
+
+      function renderNearbyPanel() {
+        const btn = document.getElementById('nearbyToggleBtn');
+        if (state.openToNearby) {
+          btn.textContent = 'ON';
+          btn.className = 'px-3 py-1.5 rounded-full text-xs font-semibold bg-emerald-600 text-white shadow-sm transition flex-shrink-0';
+        } else {
+          btn.textContent = 'OFF';
+          btn.className = 'px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 transition flex-shrink-0';
+        }
+
+        const list = document.getElementById('nearbyList');
+        list.innerHTML = '';
+        if (nearbyPeers.length === 0) {
+          list.innerHTML = '<div class="text-center py-8 px-4 text-xs text-slate-400 leading-relaxed">No visible people nearby right now.<br/>Turn <strong>Open to Nearby</strong> ON and tap <strong>Scan</strong> on both devices.</div>';
+          return;
+        }
+
+        nearbyPeers.forEach((p) => {
+          const row = document.createElement('div');
+          row.className = 'p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700/70 flex items-center justify-between gap-2';
+          row.innerHTML = `
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-9 h-9 rounded-full ${colorForId(p.id)} text-white font-semibold flex items-center justify-center text-xs flex-shrink-0">${getInitials(p.name)}</div>
+              <div class="min-w-0">
+                <p class="text-xs font-semibold truncate">${escapeHtml(p.name)}</p>
+                <p class="text-[10px] font-mono text-slate-400 truncate">${escapeHtml(p.id)}</p>
+              </div>
+            </div>
+            <button type="button" class="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium flex-shrink-0 transition">
+              Message
+            </button>
+          `;
+          row.querySelector('button').addEventListener('click', async () => {
+            try {
+              sidebarTab = 'chats';
+              renderSidebarTabs();
+              await connectFriendById(p.id);
+            } catch (err) {
+              showToast(err.message || 'Could not connect', 'rose');
+            }
+          });
+          list.appendChild(row);
+        });
+      }
+
+      function renderContacts() {
+        const listEl = document.getElementById('contactList');
+        const query = document.getElementById('searchChatsInput').value.trim().toLowerCase();
+        const filtered = state.contacts.filter((c) =>
+          c.name.toLowerCase().includes(query) || c.id.toLowerCase().includes(query)
+        );
+
+        listEl.innerHTML = '';
+        if (state.contacts.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'text-center py-10 px-4 text-xs text-slate-400 leading-relaxed';
+          empty.innerHTML = 'No saved chats yet.<br/>Tap <strong>My Link &amp; QR</strong>, <strong>Add Friend</strong>, or check <strong>Nearby</strong>.';
+          listEl.appendChild(empty);
+          return;
+        }
+        if (filtered.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'text-center py-8 px-4 text-xs text-slate-400';
+          empty.textContent = 'No friends match your search.';
+          listEl.appendChild(empty);
+          return;
+        }
+
+        filtered.forEach((contact) => {
+          const msgs = state.messages[contact.id] || [];
+          const last = msgs[msgs.length - 1];
+          const queuedCount = msgs.filter((m) => m.status === 'queued').length;
+          const unreadCount = (state.unreadCounts && state.unreadCounts[contact.id]) || 0;
+          const isActive = !vaultOpen && !activeTunnelCode && contact.id === state.activeContactId;
+
+          let previewText = contact.id;
+          if (last) {
+            const prefix = last.sender === state.user.id ? 'You: ' : '';
+            if (last.mediaType === 'image') previewText = prefix + '📷 Photo';
+            else if (last.mediaType === 'audio') previewText = prefix + '🎤 Voice clip';
+            else if (last.mediaType === 'file') previewText = prefix + '📎 ' + (last.fileName || 'File');
+            else previewText = prefix + last.text;
+          }
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `w-full text-left p-2.5 rounded-xl flex items-center gap-3 transition ${
+            isActive
+              ? 'bg-emerald-500/12 dark:bg-emerald-500/15 border border-emerald-500/25'
+              : 'hover:bg-slate-100 dark:hover:bg-slate-800/70 border border-transparent'
+          }`;
+          btn.addEventListener('click', () => selectContact(contact.id));
+
+          btn.innerHTML = `
+            <div class="w-10 h-10 rounded-full ${colorForId(contact.id)} text-white font-semibold flex items-center justify-center text-sm flex-shrink-0">
+              ${getInitials(contact.name)}
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-medium text-sm truncate">${escapeHtml(contact.name)}</span>
+                <span class="text-[11px] text-slate-400 flex-shrink-0">${last ? formatTime(last.ts) : ''}</span>
+              </div>
+              <div class="flex items-center justify-between gap-2 mt-0.5">
+                <p class="text-xs ${unreadCount > 0 ? 'font-semibold text-slate-900 dark:text-white' : 'text-slate-500 dark:text-slate-400'} truncate">${escapeHtml(previewText)}</p>
+                <div class="flex items-center gap-1 flex-shrink-0">
+                  ${queuedCount > 0 ? `<span class="px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/20 text-amber-600 dark:text-amber-400">${queuedCount}</span>` : ''}
+                  ${unreadCount > 0 ? `<span class="min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold bg-emerald-500 text-white flex items-center justify-center">${unreadCount}</span>` : ''}
+                </div>
+              </div>
+            </div>
+          `;
+          listEl.appendChild(btn);
+        });
+      }
+
+      function renderTunnelList() {
+        const listEl = document.getElementById('tunnelList');
+        const codes = Object.keys(tunnels);
+        listEl.innerHTML = '';
+
+        if (codes.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'text-center py-10 px-4 text-xs text-slate-400 leading-relaxed';
+          empty.innerHTML = 'No open Tunnels.<br/>Tap <strong>New Tunnel</strong> to create a one-time code, or <strong>Join Code</strong> to enter one.';
+          listEl.appendChild(empty);
+          return;
+        }
+
+        codes.forEach((code) => {
+          const t = tunnels[code];
+          const isActive = !vaultOpen && activeTunnelCode === code;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `w-full text-left p-2.5 rounded-xl flex items-center gap-3 transition ${
+            isActive
+              ? 'bg-violet-500/15 border border-violet-500/35'
+              : 'hover:bg-slate-100 dark:hover:bg-slate-800/70 border border-transparent'
+          }`;
+          btn.addEventListener('click', () => selectTunnel(code));
+
+          btn.innerHTML = `
+            <div class="w-10 h-10 rounded-full bg-violet-600 text-white flex items-center justify-center flex-shrink-0 text-xs font-bold">T</div>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-mono font-semibold text-sm truncate">${escapeHtml(code)}</span>
+                <span class="w-2 h-2 rounded-full bg-violet-500 flex-shrink-0"></span>
+              </div>
+              <p class="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                ${t.messages.length} message${t.messages.length === 1 ? '' : 's'} · Temporary
+              </p>
+            </div>
+          `;
+          listEl.appendChild(btn);
+        });
+      }
+
+      function renderRightPane() {
+        const emptyEl = document.getElementById('emptyChatState');
+        const chatEl = document.getElementById('activeChatWrapper');
+        const tunnelEl = document.getElementById('activeTunnelWrapper');
+        const vaultEl = document.getElementById('activeVaultWrapper');
+
+        if (vaultOpen) {
+          emptyEl.classList.add('hidden');
+          chatEl.classList.add('hidden');
+          tunnelEl.classList.add('hidden');
+          vaultEl.classList.remove('hidden');
+          renderVaultPane();
+          return;
+        }
+
+        vaultEl.classList.add('hidden');
+        stopGraphLoop();
+
+        if (activeTunnelCode && tunnels[activeTunnelCode]) {
+          emptyEl.classList.add('hidden');
+          chatEl.classList.add('hidden');
+          tunnelEl.classList.remove('hidden');
+          renderActiveTunnel();
+          return;
+        }
+
+        tunnelEl.classList.add('hidden');
+        const contact = state.contacts.find((c) => c.id === state.activeContactId);
+        if (!contact) {
+          emptyEl.classList.remove('hidden');
+          chatEl.classList.add('hidden');
+          return;
+        }
+
+        emptyEl.classList.add('hidden');
+        chatEl.classList.remove('hidden');
+        renderSelectionBar();
+        renderComposerContext();
+        renderActiveChat(contact);
+      }
+
+      function renderActiveChat(contact) {
+        document.getElementById('activeContactName').textContent = contact.name;
+        document.getElementById('activeContactId').textContent = contact.id;
+        const avatar = document.getElementById('activeAvatar');
+        avatar.textContent = getInitials(contact.name);
+        avatar.className = `w-10 h-10 rounded-full ${colorForId(contact.id)} text-white font-semibold flex items-center justify-center text-sm flex-shrink-0`;
+
+        const container = document.getElementById('messagesContainer');
+        const allMsgs = state.messages[contact.id] || [];
+        const needle = chatSearchQuery.trim().toLowerCase();
+        const msgs = needle ? allMsgs.filter((m) => (m.text || '').toLowerCase().includes(needle) || (m.fileName || '').toLowerCase().includes(needle)) : allMsgs;
+        const countEl = document.getElementById('chatSearchCount');
+        if (countEl) countEl.textContent = needle ? `${msgs.length} match${msgs.length === 1 ? '' : 'es'}` : '';
+        container.innerHTML = '';
+
+        const notice = document.createElement('div');
+        notice.className = 'flex justify-center my-1';
+        notice.innerHTML = `
+          <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 shadow-sm">
+            <span>Only you and ${escapeHtml(contact.name)} can unlock messages here.</span>
+          </div>
+        `;
+        container.appendChild(notice);
+
+        const quickEmojis = ['👍', '❤️', '😂', '😮', '🔥'];
+
+        msgs.forEach((m) => {
+          const isMe = m.sender === state.user.id;
+          const isSelected = selectedMsgIds.has(m.id);
+
+          // Trigger burn timer & seen receipt when viewing incoming message
+          if (!isMe) {
+            if (m.burnSec && !burnTimers.has(m.id)) {
+              burnTimers.set(m.id, { expiresAt: Date.now() + m.burnSec * 1000, contactId: contact.id });
+            }
+            sendReceiptIfNeeded(contact, m.id, 'seen');
+          }
+
+          let burnBadge = '';
+          if (m.burnSec) {
+            const left = burnTimers.has(m.id) ? Math.max(0, Math.ceil((burnTimers.get(m.id).expiresAt - Date.now()) / 1000)) : m.burnSec;
+            burnBadge = `<span data-burn-id="${escapeHtml(m.id)}" class="px-1.5 py-0.5 rounded bg-orange-500/25 text-orange-200 font-semibold">🔥 ${left}s</span>`;
+          }
+
+          let mediaHtml = '';
+          if (m.mediaType === 'image' && m.mediaData) {
+            mediaHtml = `<img src="${m.mediaData}" alt="Shared photo" class="max-w-full max-h-56 rounded-xl mb-1.5 object-cover" />`;
+          } else if (m.mediaType === 'audio' && m.mediaData) {
+            mediaHtml = `<audio controls src="${m.mediaData}" class="w-56 h-9 mb-1"></audio>`;
+          } else if (m.mediaType === 'file' && m.mediaData) {
+            mediaHtml = `<a href="${m.mediaData}" download="${escapeHtml(m.fileName || 'file')}" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-black/20 hover:bg-black/30 text-xs font-medium mb-1">📎 ${escapeHtml(m.fileName || 'Download file')}</a>`;
+          }
+
+          let replyHtml = '';
+          if (m.replyTo) {
+            replyHtml = `<div class="mb-1.5 px-2.5 py-1 rounded-lg bg-black/15 border-l-2 border-white/60 text-[11px] opacity-90">
+              <p class="font-semibold">${escapeHtml(m.replyTo.senderName)}</p>
+              <p class="truncate">${escapeHtml(m.replyTo.text)}</p>
+            </div>`;
+          }
+
+          const reactions = m.reactions || {};
+          const reactionEntries = Object.entries(reactions).filter(([, users]) => users && users.length > 0);
+          const reactionsHtml = reactionEntries.length > 0
+            ? `<div class="flex flex-wrap gap-1 mt-1">${reactionEntries.map(([em, users]) => `<span class="px-1.5 py-0.5 rounded-full bg-slate-900/80 border border-slate-700 text-[11px] text-white">${em} ${users.length > 1 ? users.length : ''}</span>`).join('')}</div>`
+            : '';
+
+          const row = document.createElement('div');
+          row.className = `flex items-center gap-2 ${isMe ? 'justify-end' : 'justify-start'} msg-enter rounded-xl px-1.5 py-0.5 transition ${isSelected ? 'bg-emerald-500/20' : ''}`;
+
+          if (selectionMode) {
+            row.classList.add('cursor-pointer');
+            row.addEventListener('click', () => {
+              if (selectedMsgIds.has(m.id)) selectedMsgIds.delete(m.id);
+              else selectedMsgIds.add(m.id);
+              renderSelectionBar();
+              renderActiveChat(contact);
+            });
+          }
+
+          const checkHtml = selectionMode
+            ? `<div class="w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${isSelected ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-400'}">${isSelected ? '✓' : ''}</div>`
+            : '';
+
+          const menuOpen = !selectionMode && activeMenuMsgId === m.id;
+          row.innerHTML = `
+            ${!isMe ? checkHtml : ''}
+            <div class="relative max-w-[82%] sm:max-w-[70%] flex flex-col ${isMe ? 'items-end' : 'items-start'}">
+              <div data-msg-bubble="1" class="cursor-pointer px-3.5 py-2 rounded-2xl shadow-sm text-sm leading-relaxed transition ${menuOpen ? 'ring-2 ring-emerald-400/70' : ''} ${
+                m.burnSec
+                  ? (isMe ? 'bg-orange-600 text-white rounded-br-md' : 'bg-orange-950/90 text-orange-50 border border-orange-500/40 rounded-bl-md')
+                  : (isMe ? 'bg-emerald-600 text-white rounded-br-md' : 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200/70 dark:border-slate-700/60 rounded-bl-md')
+              }">
+                ${replyHtml}
+                ${mediaHtml}
+                ${m.text ? `<p class="break-words whitespace-pre-wrap">${escapeHtml(m.text)}</p>` : ''}
+                <div class="flex items-center justify-end gap-1.5 mt-1 text-[10px] ${isMe || m.burnSec ? 'text-white/85' : 'text-slate-400'}">
+                  ${burnBadge}
+                  ${m.edited ? '<span class="italic opacity-80">edited</span>' : ''}
+                  <span>${formatTime(m.ts)}</span>
+                  ${isMe ? renderStatusTick(m.status) : ''}
+                </div>
+              </div>
+              ${reactionsHtml}
+              ${menuOpen ? `
+                <div class="flex items-center gap-1 mt-1 px-2.5 py-1 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-lg text-xs z-10 msg-enter">
+                  ${quickEmojis.map((em) => `<button type="button" data-react-emoji="${em}" class="hover:scale-125 transition px-0.5">${em}</button>`).join('')}
+                  <span class="text-slate-300 dark:text-slate-600">|</span>
+                  <button type="button" data-reply-btn="1" class="text-[11px] text-slate-600 dark:text-slate-300 hover:text-emerald-500 px-1 font-medium">Reply</button>
+                  <button type="button" data-sel-one="1" class="text-[11px] text-slate-600 dark:text-slate-300 hover:text-emerald-500 px-1 font-medium">Select</button>
+                </div>
+              ` : ''}
+            </div>
+            ${isMe ? checkHtml : ''}
+          `;
+
+          if (!selectionMode) {
+            const bubbleEl = row.querySelector('[data-msg-bubble]');
+            if (bubbleEl) {
+              bubbleEl.addEventListener('click', (e) => {
+                if (e.target.closest('a, audio, button')) return;
+                e.stopPropagation();
+                activeMenuMsgId = (activeMenuMsgId === m.id) ? null : m.id;
+                renderActiveChat(contact);
+              });
+            }
+            row.querySelectorAll('[data-react-emoji]').forEach((btn) => {
+              btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                activeMenuMsgId = null;
+                toggleReaction(contact, m.id, btn.dataset.reactEmoji);
+              });
+            });
+            const repBtn = row.querySelector('[data-reply-btn]');
+            if (repBtn) {
+              repBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                activeMenuMsgId = null;
+                editingMsg = null;
+                replyTarget = {
+                  id: m.id,
+                  senderName: isMe ? 'You' : contact.name,
+                  text: m.text || (m.mediaType === 'image' ? 'Photo' : m.mediaType === 'audio' ? 'Voice clip' : 'File')
+                };
+                renderComposerContext();
+                renderActiveChat(contact);
+                document.getElementById('messageInput').focus();
+              });
+            }
+            const selOneBtn = row.querySelector('[data-sel-one]');
+            if (selOneBtn) {
+              selOneBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                activeMenuMsgId = null;
+                selectionMode = true;
+                selectedMsgIds.clear();
+                selectedMsgIds.add(m.id);
+                renderSelectionBar();
+                renderActiveChat(contact);
+              });
+            }
+          }
+
+          container.appendChild(row);
+        });
+
+        container.scrollTop = container.scrollHeight;
+      }
+
+      function renderActiveTunnel() {
+        const t = tunnels[activeTunnelCode];
+        if (!t) return;
+        document.getElementById('tunnelTitleCode').textContent = t.code;
+
+        const pad = document.getElementById('scratchpadInput');
+        if (document.activeElement !== pad) pad.value = t.scratchpad || '';
+
+        const container = document.getElementById('tunnelMessagesContainer');
+        container.innerHTML = '';
+
+        const notice = document.createElement('div');
+        notice.className = 'flex justify-center my-1';
+        notice.innerHTML = `
+          <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-violet-500/15 border border-violet-500/25 text-[11px] text-violet-700 dark:text-violet-300">
+            <span>Share code <strong class="font-mono">${escapeHtml(t.code)}</strong> for anyone to join. Closing wipes everything forever.</span>
+          </div>
+        `;
+        container.appendChild(notice);
+
+        t.messages.forEach((m) => {
+          const isMe = m.senderId === state.user.id;
+          const row = document.createElement('div');
+          row.className = `flex ${isMe ? 'justify-end' : 'justify-start'} msg-enter`;
+
+          if (m.kind === 'poll') {
+            const pollVotes = t.votes[m.pollId] || {};
+            const counts = m.options.map((_, idx) => Object.values(pollVotes).filter((v) => v === idx).length);
+            const totalVotes = counts.reduce((a, b) => a + b, 0);
+            const myVote = pollVotes[state.user.id];
+
+            const card = document.createElement('div');
+            card.className = 'w-full max-w-xs bg-white dark:bg-slate-900 border border-violet-500/35 rounded-2xl p-3.5 shadow-sm';
+            card.innerHTML = `
+              <div class="flex items-center justify-between text-[11px] text-violet-600 dark:text-violet-400 font-medium mb-1">
+                <span>Quick Poll · ${escapeHtml(m.senderName)}</span>
+                <span>${totalVotes} vote${totalVotes === 1 ? '' : 's'}</span>
+              </div>
+              <p class="font-semibold text-sm mb-2.5">${escapeHtml(m.question)}</p>
+              <div class="space-y-1.5" data-poll-options="${escapeHtml(m.pollId)}"></div>
+            `;
+            const optsBox = card.querySelector('[data-poll-options]');
+            m.options.forEach((optText, idx) => {
+              const pct = totalVotes > 0 ? Math.round((counts[idx] / totalVotes) * 100) : 0;
+              const picked = myVote === idx;
+              const optBtn = document.createElement('button');
+              optBtn.type = 'button';
+              optBtn.className = `w-full text-left px-3 py-2 rounded-xl border text-xs transition ${
+                picked ? 'border-violet-500 bg-violet-500/15 font-semibold' : 'border-slate-200 dark:border-slate-700 hover:border-violet-400 bg-slate-50 dark:bg-slate-800/60'
+              }`;
+              optBtn.innerHTML = `<div class="flex items-center justify-between gap-2"><span class="truncate">${escapeHtml(optText)}</span><span class="text-[11px] text-slate-500 dark:text-slate-300 flex-shrink-0">${counts[idx]} (${pct}%)</span></div>`;
+              optBtn.addEventListener('click', () => castTunnelVote(t.code, m.pollId, idx));
+              optsBox.appendChild(optBtn);
+            });
+            row.appendChild(card);
+          } else {
+            row.innerHTML = `
+              <div class="max-w-[82%] sm:max-w-[70%] px-3.5 py-2 rounded-2xl shadow-sm text-sm leading-relaxed ${
+                isMe ? 'bg-violet-600 text-white rounded-br-md' : 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-violet-500/25 rounded-bl-md'
+              }">
+                ${!isMe ? `<p class="text-[11px] font-semibold text-violet-500 dark:text-violet-400 mb-0.5">${escapeHtml(m.senderName)}</p>` : ''}
+                <p class="break-words whitespace-pre-wrap">${escapeHtml(m.text)}</p>
+                <div class="flex items-center justify-end gap-1.5 mt-1 text-[10px] ${isMe ? 'text-violet-100/85' : 'text-slate-400'}">
+                  <span>${formatTime(m.ts)}</span>
+                </div>
+              </div>
+            `;
+          }
+          container.appendChild(row);
+        });
+
+        container.scrollTop = container.scrollHeight;
+      }
+
+      function showMobileChatPane() {
+        if (window.innerWidth < 768) {
+          document.getElementById('sidebar').classList.add('hidden');
+          document.getElementById('chatPane').classList.remove('hidden');
+          document.getElementById('chatPane').classList.add('flex');
+        }
+      }
+
+      function showMobileSidebar() {
+        document.getElementById('sidebar').classList.remove('hidden');
+        document.getElementById('chatPane').classList.add('hidden');
+        document.getElementById('chatPane').classList.remove('flex');
+      }
+
+      function exitSelectionMode() {
+        selectionMode = false;
+        selectedMsgIds.clear();
+        renderSelectionBar();
+      }
+
+      function selectContact(contactId) {
+        vaultOpen = false;
+        activeTunnelCode = null;
+        exitSelectionMode();
+        replyTarget = null;
+        editingMsg = null;
+        state.activeContactId = contactId;
+        if (!state.unreadCounts) state.unreadCounts = {};
+        state.unreadCounts[contactId] = 0;
+        chatSearchQuery = '';
+        document.getElementById('chatSearchBar').classList.add('hidden');
+        document.getElementById('chatSearchInput').value = '';
+        persist();
+        renderContacts();
+        renderTunnelList();
+        renderRightPane();
+        showMobileChatPane();
+        syncWithCloud();
+      }
+
+      function selectTunnel(code) {
+        vaultOpen = false;
+        exitSelectionMode();
+        activeTunnelCode = code;
+        sidebarTab = 'tunnels';
+        renderSidebarTabs();
+        renderContacts();
+        renderTunnelList();
+        renderRightPane();
+        showMobileChatPane();
+        syncActiveTunnels();
+      }
+
+      function openVault(mode) {
+        vaultOpen = true;
+        activeTunnelCode = null;
+        exitSelectionMode();
+        sidebarTab = 'vault';
+        if (mode) vaultViewMode = mode;
+        renderSidebarTabs();
+        renderVaultSidebarTags();
+        renderRightPane();
+        showMobileChatPane();
+      }
+
+      function renderAll() {
+        renderTheme();
+        renderShellVisibility();
+        renderProfile();
+        renderSidebarTabs();
+        renderConnectionBar();
+        renderBurnToggle();
+        renderRequests();
+        renderNearbyPanel();
+        renderContacts();
+        renderTunnelList();
+        renderRightPane();
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+          window.lucide.createIcons();
+        }
+      }
+
+      // --- Auth ---
+      async function handleSignUp(name, password) {
+        const errEl = document.getElementById('signupError');
+        const btn = document.getElementById('signupSubmitBtn');
+        errEl.classList.add('hidden');
+        btn.disabled = true;
+        btn.textContent = 'Creating your private ID...';
+        rememberMe = document.getElementById('signupRemember').checked;
+
+        try {
+          const userId = makeDiscordId(name);
+          const passwordHash = await hashPassword(password, userId);
+          const keys = await generateEncryptedKeyBundle(password);
+
+          await dbRequest('users', {
+            method: 'POST',
+            headers: { 'Prefer': 'return=minimal' },
+            body: { user_id: userId, display_name: name.trim(), password_hash: passwordHash, public_key: keys.storedBundle }
+          });
+
+          state.user = { id: userId, name: name.trim(), passwordHash, pubJwk: keys.pubJwk, privJwk: keys.privJwk };
+          state.contacts = [];
+          state.pendingRequests = [];
+          state.ignoredIds = [];
+          state.messages = {};
+          state.vaultNotes = [];
+          state.activeContactId = null;
+          state.locked = false;
+          persist();
+          sharedKeyCache.clear();
+          renderAll();
+          startPolling();
+          showToast('Welcome! Your ID is ' + userId);
+
+          await processPendingInvite();
+        } catch (_) {
+          errEl.textContent = 'Could not create account. Check your connection and Supabase setup.';
+          errEl.classList.remove('hidden');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Create My ID & Start';
+        }
+      }
+
+      async function handleLogin(userIdRaw, password) {
+        const errEl = document.getElementById('loginError');
+        const btn = document.getElementById('loginSubmitBtn');
+        errEl.classList.add('hidden');
+        btn.disabled = true;
+        btn.textContent = 'Logging in...';
+        rememberMe = document.getElementById('loginRemember').checked;
+
+        try {
+          const userId = userIdRaw.trim().toLowerCase();
+          const rows = await dbRequest(`users?user_id=eq.${encodeURIComponent(userId)}&select=*`);
+          if (!rows || rows.length === 0) throw new Error('No account found with that ID.');
+
+          const record = rows[0];
+          const enteredHash = await hashPassword(password, record.user_id);
+          if (enteredHash !== record.password_hash) throw new Error('Incorrect password.');
+
+          const keys = await unlockKeyBundle(record.public_key, password);
+          state.user = {
+            id: record.user_id,
+            name: record.display_name,
+            passwordHash: record.password_hash,
+            pubJwk: keys.pubJwk,
+            privJwk: keys.privJwk
+          };
+          state.contacts = [];
+          state.pendingRequests = [];
+          state.messages = {};
+          state.vaultNotes = [];
+          state.activeContactId = null;
+          state.locked = false;
+          sharedKeyCache.clear();
+          persist();
+          renderAll();
+          await syncWithCloud();
+          await syncVaultNotes();
+          startPolling();
+          showToast('Signed in as ' + record.user_id);
+
+          await processPendingInvite();
+        } catch (err) {
+          errEl.textContent = err.message || 'Could not log in.';
+          errEl.classList.remove('hidden');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Log In';
+        }
+      }
+
+      async function processPendingInvite() {
+        if (!pendingPairId) return;
+        const target = pendingPairId;
+        const once = pendingOneTimeCode;
+        pendingPairId = null;
+        pendingOneTimeCode = null;
+        if (once) {
+          try {
+            const rows = await dbRequest(`tunnels?code=eq.${encodeURIComponent(once)}&select=*`);
+            if (!rows || rows.length === 0) {
+              showToast('That one-time invite link has already been used!', 'rose');
+              return;
+            }
+            await dbRequest(`tunnels?code=eq.${encodeURIComponent(once)}`, { method: 'DELETE' });
+          } catch (_) {}
+        }
+        try { await connectFriendById(target); } catch (_) {}
+      }
+
+      // --- Friend Linking & One-Time Invite Parsing ---
+      function parseInviteInput(raw) {
+        const str = raw.trim();
+        if (!str) return { id: '', once: null };
+        if (str.includes('#pair=')) {
+          const frag = str.split('#pair=')[1];
+          const parts = frag.split('&once=');
+          let id = parts[0];
+          try { id = decodeURIComponent(id); } catch (_) {}
+          return { id: id.trim().toLowerCase(), once: parts[1] ? parts[1].trim().toUpperCase() : null };
+        }
+        return { id: str.toLowerCase(), once: null };
+      }
+
+      async function connectFriendById(rawInput) {
+        const parsed = parseInviteInput(rawInput);
+        const friendId = parsed.id;
+        if (!friendId || !state.user) return false;
+        if (friendId === state.user.id) {
+          showToast('That is your own User ID!', 'amber');
+          return false;
+        }
+        if (parsed.once) {
+          const rows = await dbRequest(`tunnels?code=eq.${encodeURIComponent(parsed.once)}&select=*`);
+          if (!rows || rows.length === 0) {
+            throw new Error('This one-time invite link has already been used or expired.');
+          }
+          await dbRequest(`tunnels?code=eq.${encodeURIComponent(parsed.once)}`, { method: 'DELETE' }).catch(() => {});
+        }
+
+        const existing = state.contacts.find((c) => c.id === friendId);
+        if (existing) {
+          selectContact(existing.id);
+          return true;
+        }
+
+        const rows = await dbRequest(`users?user_id=eq.${encodeURIComponent(friendId)}&select=user_id,display_name,public_key`);
+        if (!rows || rows.length === 0) {
+          throw new Error('No user found with ID "' + friendId + '". Double-check the tag.');
+        }
+
+        const friend = rows[0];
+        const parsedKey = JSON.parse(friend.public_key);
+        const linkId = pairLinkId(state.user.id, friend.user_id);
+
+        await dbRequest('links', {
+          method: 'POST',
+          headers: { 'Prefer': 'resolution=ignore-duplicates,return=minimal' },
+          body: { link_id: linkId, user_a: state.user.id, user_b: friend.user_id }
+        });
+
+        state.contacts.unshift({ id: friend.user_id, name: friend.display_name, pubJwk: parsedKey.pub });
+        if (!state.messages[friend.user_id]) state.messages[friend.user_id] = [];
+        persist();
+        selectContact(friend.user_id);
+        showToast('Connected with ' + friend.display_name + '!');
+        return true;
+      }
+
+      // --- Regular Chat Messaging, Receipts, Edit, Delete, Reactions, Media ---
+      function encodeRichPayload(obj) {
+        return JSON.stringify(Object.assign({ __lc: 2 }, obj));
+      }
+
+      function decodeRichPayload(raw) {
+        if (typeof raw === 'string' && (raw.startsWith('{"__lc":1,') || raw.startsWith('{"__lc":2,'))) {
+          try { return JSON.parse(raw); } catch (_) {}
+        }
+        return { kind: 'msg', text: raw, burnSec: 0 };
+      }
+
+      async function sendMessage(text, extraMedia = null) {
+        const clean = (text || '').trim();
+        if ((!clean && !extraMedia) || !state.user || !state.activeContactId) return;
+
+        const contact = state.contacts.find((c) => c.id === state.activeContactId);
+        if (!contact) return;
+
+        // If editing an existing message
+        if (editingMsg && !extraMedia) {
+          const list = state.messages[editingMsg.contactId] || [];
+          const target = list.find((m) => m.id === editingMsg.id);
+          if (target) {
+            target.text = clean;
+            target.edited = true;
+            persist();
+            renderContacts();
+            renderRightPane();
+            if (!state.offline) {
+              await uploadSingleMessage(contact, target, true);
+              await sendControlEvent(contact, { kind: 'edit', targetId: target.id, text: clean });
+            }
+            showToast('Message updated');
+          }
+          editingMsg = null;
+          renderComposerContext();
+          return;
+        }
+
+        if (!state.messages[contact.id]) state.messages[contact.id] = [];
+
+        const burnSec = burnModeOn ? 15 : 0;
+        const msg = {
+          id: 'm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
+          sender: state.user.id,
+          text: clean,
+          burnSec,
+          replyTo: replyTarget ? { ...replyTarget } : null,
+          reactions: {},
+          edited: false,
+          mediaType: extraMedia ? extraMedia.mediaType : null,
+          mediaData: extraMedia ? extraMedia.mediaData : null,
+          fileName: extraMedia ? extraMedia.fileName : null,
+          ts: Date.now(),
+          status: state.offline ? 'queued' : 'sent'
+        };
+
+        if (burnModeOn) { burnModeOn = false; renderBurnToggle(); }
+        replyTarget = null;
+        renderComposerContext();
+
+        state.messages[contact.id].push(msg);
+        persist();
+        renderContacts();
+        renderRightPane();
+        renderConnectionBar();
+
+        if (state.offline) {
+          showToast('Saved offline — will send automatically on reconnect', 'amber');
+          return;
+        }
+
+        const ok = await uploadSingleMessage(contact, msg);
+        if (!ok) {
+          msg.status = 'queued';
+          persist();
+          renderContacts();
+          renderRightPane();
+          renderConnectionBar();
+          showToast('Connection hiccup — saved to offline queue', 'amber');
+        }
+      }
+
+      async function uploadSingleMessage(contact, msg, upsert = false) {
+        try {
+          const payloadStr = encodeRichPayload({
+            kind: 'msg',
+            text: msg.text,
+            burnSec: msg.burnSec || 0,
+            replyTo: msg.replyTo || null,
+            edited: Boolean(msg.edited),
+            mediaType: msg.mediaType || null,
+            mediaData: msg.mediaData || null,
+            fileName: msg.fileName || null
+          });
+          const encrypted = await encryptForPeer(payloadStr, state.user.privJwk, contact.pubJwk, contact.id);
+          await dbRequest('messages', {
+            method: 'POST',
+            headers: { 'Prefer': upsert ? 'resolution=merge-duplicates,return=minimal' : 'resolution=ignore-duplicates,return=minimal' },
+            body: {
+              msg_id: msg.id,
+              link_id: pairLinkId(state.user.id, contact.id),
+              sender_id: state.user.id,
+              ciphertext: encrypted.ciphertext,
+              iv: encrypted.iv
+            }
+          });
+          return true;
+        } catch (_) {
+          return false;
+        }
+      }
+
+      async function sendControlEvent(contact, eventObj) {
+        if (!state.user || state.offline) return;
+        try {
+          const eid = 'ev_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+          const encrypted = await encryptForPeer(encodeRichPayload(eventObj), state.user.privJwk, contact.pubJwk, contact.id);
+          await dbRequest('messages', {
+            method: 'POST',
+            headers: { 'Prefer': 'return=minimal' },
+            body: {
+              msg_id: eid,
+              link_id: pairLinkId(state.user.id, contact.id),
+              sender_id: state.user.id,
+              ciphertext: encrypted.ciphertext,
+              iv: encrypted.iv
+            }
+          });
+        } catch (_) {}
+      }
+
+      function sendReceiptIfNeeded(contact, targetMsgId, receiptState) {
+        if (state.offline || !state.user) return;
+        const key = `${targetMsgId}:${receiptState}`;
+        if (sentReceipts.has(key)) return;
+        sentReceipts.add(key);
+        sendControlEvent(contact, { kind: 'receipt', targetId: targetMsgId, state: receiptState });
+      }
+
+      async function toggleReaction(contact, msgId, emoji) {
+        const list = state.messages[contact.id] || [];
+        const msg = list.find((m) => m.id === msgId);
+        if (!msg) return;
+        if (!msg.reactions) msg.reactions = {};
+        if (!msg.reactions[emoji]) msg.reactions[emoji] = [];
+        const idx = msg.reactions[emoji].indexOf(state.user.id);
+        const added = idx === -1;
+        if (added) msg.reactions[emoji].push(state.user.id);
+        else msg.reactions[emoji].splice(idx, 1);
+
+        persist();
+        renderActiveChat(contact);
+        await sendControlEvent(contact, { kind: 'react', targetId: msgId, emoji, added });
+      }
+
+      function openDeleteChoiceModal() {
+        if (!state.activeContactId || selectedMsgIds.size === 0) return;
+        const list = state.messages[state.activeContactId] || [];
+        const picked = list.filter((m) => selectedMsgIds.has(m.id));
+        const allMine = picked.length > 0 && picked.every((m) => m.sender === state.user.id);
+
+        document.getElementById('deleteChoiceSubtitle').textContent = allMine
+          ? `Choose how to delete ${picked.length} selected message${picked.length > 1 ? 's' : ''}.`
+          : `You selected messages from ${picked.length > 1 ? 'this chat' : 'your friend'}. You can only delete them for yourself.`;
+        document.getElementById('confirmDeleteForAllBtn').classList.toggle('hidden', !allMine);
+        document.getElementById('deleteChoiceModal').classList.remove('hidden');
+      }
+
+      async function executeDeleteMessages(forEveryone) {
+        document.getElementById('deleteChoiceModal').classList.add('hidden');
+        if (!state.activeContactId || selectedMsgIds.size === 0) return;
+        const contact = state.contacts.find((c) => c.id === state.activeContactId);
+        const list = state.messages[state.activeContactId] || [];
+        const picked = list.filter((m) => selectedMsgIds.has(m.id));
+        const ids = picked.map((m) => m.id);
+
+        if (!Array.isArray(state.deletedForMe)) state.deletedForMe = [];
+        ids.forEach((id) => {
+          deletedMsgIds.add(id);
+          if (!state.deletedForMe.includes(id)) state.deletedForMe.push(id);
+        });
+
+        state.messages[state.activeContactId] = list.filter((m) => !selectedMsgIds.has(m.id));
+        exitSelectionMode();
+        persist();
+        renderContacts();
+        renderRightPane();
+
+        // Only allow Delete for Everyone when EVERY selected message belongs to the current user
+        if (forEveryone && picked.every((m) => m.sender === state.user.id) && !state.offline && contact) {
+          for (const id of ids) {
+            dbRequest(`messages?msg_id=eq.${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
+          }
+          await sendControlEvent(contact, { kind: 'delete', targetIds: ids });
+        }
+      }
+
+      async function flushOfflineQueue() {
+        if (!state.user || state.offline) return;
+        let sentCount = 0;
+        for (const contact of state.contacts) {
+          const list = state.messages[contact.id] || [];
+          for (const m of list) {
+            if (m.status === 'queued') {
+              const ok = await uploadSingleMessage(contact, m);
+              if (ok) { m.status = 'sent'; sentCount++; }
+            }
+          }
+        }
+        if (sentCount > 0) {
+          persist();
+          renderContacts();
+          renderRightPane();
+          renderConnectionBar();
+          showToast(`Sent ${sentCount} queued message${sentCount > 1 ? 's' : ''}!`);
+        }
+      }
+
+      async function burnExpiredMessages() {
+        if (burnTimers.size === 0) return;
+        const now = Date.now();
+        let removedAny = false;
+
+        for (const [msgId, info] of Array.from(burnTimers.entries())) {
+          const left = Math.max(0, Math.ceil((info.expiresAt - now) / 1000));
+          const badge = document.querySelector(`[data-burn-id="${msgId}"]`);
+          if (badge) badge.textContent = `🔥 ${left}s`;
+
+          if (now >= info.expiresAt) {
+            burnTimers.delete(msgId);
+            deletedMsgIds.add(msgId);
+            const list = state.messages[info.contactId] || [];
+            state.messages[info.contactId] = list.filter((m) => m.id !== msgId);
+            removedAny = true;
+            dbRequest(`messages?msg_id=eq.${encodeURIComponent(msgId)}`, { method: 'DELETE' }).catch(() => {});
+          }
+        }
+        if (removedAny) {
+          persist();
+          renderContacts();
+          renderRightPane();
+        }
+      }
+
+      // --- Photo / File Drop & Walkie-Talkie Voice Clips ---
+      function handleFileSelected(file) {
+        if (!file) return;
+        if (file.type.startsWith('image/')) {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+              const maxDim = 800;
+              let w = img.width, h = img.height;
+              if (w > maxDim || h > maxDim) {
+                if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
+                else { w = Math.round(w * maxDim / h); h = maxDim; }
+              }
+              const c = document.createElement('canvas');
+              c.width = w; c.height = h;
+              c.getContext('2d').drawImage(img, 0, 0, w, h);
+              const compressed = c.toDataURL('image/jpeg', 0.72);
+              sendMessage('', { mediaType: 'image', mediaData: compressed, fileName: file.name });
+            };
+            img.src = reader.result;
+          };
+          reader.readAsDataURL(file);
+        } else {
+          if (file.size > 350 * 1024) {
+            showToast('Keep non-image files under 350 KB for fast encrypted sending', 'amber');
+            return;
+          }
+          const reader = new FileReader();
+          reader.onload = () => {
+            sendMessage('', { mediaType: 'file', mediaData: reader.result, fileName: file.name });
+          };
+          reader.readAsDataURL(file);
+        }
+      }
+
+      async function toggleVoiceRecording() {
+        const btn = document.getElementById('voiceRecBtn');
+        if (isRecording && mediaRecorder) {
+          clearTimeout(recTimeout);
+          mediaRecorder.stop();
+          isRecording = false;
+          btn.className = 'p-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-rose-500 transition flex-shrink-0';
+          return;
+        }
+        try {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            showToast('Microphone not available in this browser', 'rose');
+            return;
+          }
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          audioChunks = [];
+          mediaRecorder = new MediaRecorder(stream);
+          mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) audioChunks.push(e.data); };
+          mediaRecorder.onstop = () => {
+            stream.getTracks().forEach((tr) => tr.stop());
+            const blob = new Blob(audioChunks, { type: 'audio/webm' });
+            const reader = new FileReader();
+            reader.onloadend = () => {
+              sendMessage('', { mediaType: 'audio', mediaData: reader.result, fileName: 'voice.webm' });
+            };
+            reader.readAsDataURL(blob);
+          };
+          mediaRecorder.start();
+          isRecording = true;
+          btn.className = 'p-2.5 rounded-2xl bg-rose-600 text-white rec-pulse transition flex-shrink-0';
+          showToast('Recording voice clip... tap mic again to send', 'amber');
+          recTimeout = setTimeout(() => { if (isRecording) toggleVoiceRecording(); }, 15000);
+        } catch (_) {
+          showToast('Microphone permission denied', 'rose');
+        }
+      }
+
+      // --- Nearby Radar ---
+      async function updateNearbyPresence() {
+        if (!state.user || state.offline) return;
+        const code = 'NEARBY::' + state.user.id;
+        try {
+          if (state.openToNearby) {
+            await dbRequest('tunnels', {
+              method: 'POST',
+              headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
+              body: { code, host_id: state.user.id, scratchpad: state.user.name, active: true, created_at: new Date().toISOString() }
+            });
+          } else {
+            await dbRequest(`tunnels?code=eq.${encodeURIComponent(code)}`, { method: 'DELETE' });
+          }
+        } catch (_) {}
+      }
+
+      async function scanNearbyPeople() {
+        if (!state.user || state.offline) {
+          showToast('Go online to scan for nearby people', 'amber');
+          return;
+        }
+        try {
+          const rows = await dbRequest('tunnels?code=like.NEARBY::*&active=eq.true&select=*');
+          const cutoff = Date.now() - 10 * 60 * 1000; // active in last 10 mins
+          nearbyPeers = (Array.isArray(rows) ? rows : [])
+            .filter((r) => r.host_id !== state.user.id && new Date(r.created_at).getTime() >= cutoff)
+            .map((r) => ({ id: r.host_id, name: r.scratchpad || r.host_id }));
+          renderNearbyPanel();
+          showToast(nearbyPeers.length > 0 ? `Found ${nearbyPeers.length} nearby` : 'No one visible nearby right now');
+        } catch (_) {
+          showToast('Could not scan right now', 'rose');
+        }
+      }
+
+      // --- Tunnels ---
+      async function createNewTunnel() {
+        if (!state.user) return;
+        if (state.offline) { showToast('Go online first to open a live Tunnel', 'amber'); return; }
+        const code = makeTunnelCode('TUN');
+        try {
+          await dbRequest('tunnels', {
+            method: 'POST',
+            headers: { 'Prefer': 'return=minimal' },
+            body: { code, host_id: state.user.id, scratchpad: '', active: true }
+          });
+          tunnels[code] = { code, scratchpad: '', messages: [], votes: {} };
+          selectTunnel(code);
+          copyText(code, 'Tunnel opened! Code copied: ' + code);
+        } catch (err) {
+          showToast('Could not open Tunnel: ' + ((err && err.message) ? err.message.slice(0, 70) : 'check Supabase'), 'rose');
+        }
+      }
+
+      async function joinTunnelByCode(rawCode) {
+        const code = rawCode.trim().toUpperCase();
+        if (!code) return false;
+        const rows = await dbRequest(`tunnels?code=eq.${encodeURIComponent(code)}&select=*`);
+        if (!rows || rows.length === 0 || rows[0].active === false) {
+          throw new Error('No open Tunnel found with code "' + code + '".');
+        }
+        if (!tunnels[code]) tunnels[code] = { code, scratchpad: rows[0].scratchpad || '', messages: [], votes: {} };
+        selectTunnel(code);
+        showToast('Entered Tunnel ' + code, 'violet');
+        return true;
+      }
+
+      async function sendTunnelPayload(code, payloadObj) {
+        if (!tunnels[code] || !state.user) return;
+        const msgId = 'tm_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+        const encrypted = await encryptForTunnel(payloadObj, code);
+        await dbRequest('messages', {
+          method: 'POST',
+          headers: { 'Prefer': 'resolution=ignore-duplicates,return=minimal' },
+          body: { msg_id: msgId, link_id: 'tunnel::' + code, sender_id: state.user.id, ciphertext: encrypted.ciphertext, iv: encrypted.iv }
+        });
+        await syncActiveTunnels();
+      }
+
+      async function sendTunnelText(text) {
+        const clean = text.trim();
+        if (!clean || !activeTunnelCode || !tunnels[activeTunnelCode]) return;
+        try {
+          await sendTunnelPayload(activeTunnelCode, { kind: 'text', senderId: state.user.id, senderName: state.user.name, text: clean });
+        } catch (_) {
+          showToast('Could not send — Tunnel may have been closed', 'rose');
+        }
+      }
+
+      async function sendTunnelPoll(question, options) {
+        if (!activeTunnelCode || !tunnels[activeTunnelCode]) return;
+        const pollId = 'poll_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+        await sendTunnelPayload(activeTunnelCode, { kind: 'poll', pollId, senderId: state.user.id, senderName: state.user.name, question, options });
+      }
+
+      async function castTunnelVote(code, pollId, optionIdx) {
+        if (!tunnels[code]) return;
+        if (!tunnels[code].votes[pollId]) tunnels[code].votes[pollId] = {};
+        tunnels[code].votes[pollId][state.user.id] = optionIdx;
+        renderRightPane();
+        try { await sendTunnelPayload(code, { kind: 'vote', pollId, voterId: state.user.id, optionIdx }); } catch (_) {}
+      }
+
+      async function saveScratchpad(code, text) {
+        const statusEl = document.getElementById('scratchpadStatus');
+        statusEl.textContent = 'Saving...';
+        try {
+          await dbRequest(`tunnels?code=eq.${encodeURIComponent(code)}`, {
+            method: 'PATCH',
+            headers: { 'Prefer': 'return=minimal' },
+            body: { scratchpad: text }
+          });
+          if (tunnels[code]) tunnels[code].scratchpad = text;
+          statusEl.textContent = 'Synced';
+        } catch (_) {
+          statusEl.textContent = 'Offline';
+        }
+      }
+
+      async function closeAndWipeTunnel(code) {
+        if (!code) return;
+        try {
+          await dbRequest(`messages?link_id=eq.${encodeURIComponent('tunnel::' + code)}`, { method: 'DELETE' });
+          await dbRequest(`tunnels?code=eq.${encodeURIComponent(code)}`, { method: 'DELETE' });
+        } catch (_) {}
+        delete tunnels[code];
+        if (activeTunnelCode === code) activeTunnelCode = null;
+        renderSidebarTabs();
+        renderTunnelList();
+        renderRightPane();
+        showToast('Tunnel closed — everything erased forever', 'violet');
+      }
+
+      async function syncActiveTunnels() {
+        const codes = Object.keys(tunnels);
+        if (codes.length === 0 || state.offline || !state.user) return;
+        let changed = false;
+
+        for (const code of codes) {
+          try {
+            const tRows = await dbRequest(`tunnels?code=eq.${encodeURIComponent(code)}&select=*`);
+            if (!tRows || tRows.length === 0 || tRows[0].active === false) {
+              delete tunnels[code];
+              if (activeTunnelCode === code) activeTunnelCode = null;
+              changed = true;
+              showToast(`Tunnel ${code} was closed — everything erased forever`, 'violet');
+              continue;
+            }
+            const t = tunnels[code];
+            const remotePad = tRows[0].scratchpad || '';
+            if (remotePad !== t.scratchpad && document.activeElement !== document.getElementById('scratchpadInput')) {
+              t.scratchpad = remotePad;
+              changed = true;
+            }
+            const msgRows = await dbRequest(`messages?link_id=eq.${encodeURIComponent('tunnel::' + code)}&order=created_at.asc&limit=150`);
+            if (Array.isArray(msgRows)) {
+              const seenIds = new Set(t.messages.map((m) => m.id));
+              for (const row of msgRows) {
+                const payload = await decryptFromTunnel(row.ciphertext, row.iv, code);
+                if (!payload) continue;
+                if (payload.kind === 'vote') {
+                  if (!t.votes[payload.pollId]) t.votes[payload.pollId] = {};
+                  if (t.votes[payload.pollId][payload.voterId] !== payload.optionIdx) {
+                    t.votes[payload.pollId][payload.voterId] = payload.optionIdx;
+                    changed = true;
+                  }
+                } else if (!seenIds.has(row.msg_id)) {
+                  t.messages.push(Object.assign({ id: row.msg_id, ts: new Date(row.created_at).getTime() }, payload));
+                  seenIds.add(row.msg_id);
+                  changed = true;
+                }
+              }
+            }
+          } catch (_) {}
+        }
+
+        if (changed) {
+          renderSidebarTabs();
+          renderTunnelList();
+          renderRightPane();
+        }
+      }
+
+      // --- Personal Vault & Effortless Mindmap Web ---
+      const STOP_WORDS = new Set(['about','after','again','also','always','because','before','being','between','build','could','doing','every','first','from','going','have','here','into','just','like','make','more','much','need','next','note','only','other','over','really','right','same','should','some','still','such','take','than','that','their','them','then','there','these','they','thing','think','this','those','through','time','today','very','want','well','were','what','when','where','which','while','will','with','would','your']);
+
+      function extractAutoKeywords(text) {
+        const clean = text.toLowerCase().replace(/\[\[[^\]]+\]\]/g, ' ').replace(/#[a-z0-9_-]+/g, ' ');
+        const words = clean.match(/[a-z]{4,}/g) || [];
+        return [...new Set(words.filter((w) => !STOP_WORDS.has(w)))];
+      }
+
+      function extractVaultTokens(note) {
+        const text = typeof note === 'string' ? note : (note.text || '');
+        const tags = [...new Set((text.match(/#[a-zA-Z0-9_-]+/g) || []).map((t) => t.slice(1)))];
+        const bracketTopics = [...new Set([...text.matchAll(/\[\[([^\]]+)\]\]/g)].map((m) => m[1].trim()).filter(Boolean))];
+        const topics = [...new Set([...(note && note.topic ? [note.topic] : []), ...bracketTopics, ...tags])];
+        return { topics };
+      }
+
+      function getAllTopics() {
+        const set = new Set(customTopics);
+        (state.vaultNotes || []).forEach((n) => extractVaultTokens(n).topics.forEach((t) => set.add(t)));
+        return [...set];
+      }
+
+      function renderVaultTopicPicker() {
+        const box = document.getElementById('vaultTopicPicker');
+        if (!box) return;
+        box.innerHTML = '';
+
+        const noneBtn = document.createElement('button');
+        noneBtn.type = 'button';
+        noneBtn.className = `px-2.5 py-0.5 rounded-full text-[11px] font-medium flex-shrink-0 transition ${
+          !selectedNoteTopic ? 'bg-slate-800 dark:bg-slate-200 text-white dark:text-slate-900' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+        }`;
+        noneBtn.textContent = 'Auto';
+        noneBtn.addEventListener('click', () => { selectedNoteTopic = ''; renderVaultTopicPicker(); });
+        box.appendChild(noneBtn);
+
+        getAllTopics().forEach((tp) => {
+          const active = selectedNoteTopic === tp;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `px-2.5 py-0.5 rounded-full text-[11px] font-medium flex-shrink-0 transition ${
+            active ? 'bg-cyan-600 text-white shadow-sm' : 'bg-cyan-500/12 text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/25'
+          }`;
+          btn.textContent = tp;
+          btn.addEventListener('click', () => { selectedNoteTopic = active ? '' : tp; renderVaultTopicPicker(); });
+          box.appendChild(btn);
+        });
+      }
+
+      function renderVaultSidebarTags() {
+        const box = document.getElementById('vaultTagsList');
+        const clearBtn = document.getElementById('clearVaultFilterBtn');
+        clearBtn.classList.toggle('hidden', !vaultActiveFilter);
+        box.innerHTML = '';
+
+        const counts = new Map();
+        (state.vaultNotes || []).forEach((n) => {
+          extractVaultTokens(n).topics.forEach((tp) => {
+            const key = tp.trim();
+            if (key) counts.set(key, (counts.get(key) || 0) + 1);
+          });
+        });
+
+        if (counts.size === 0) {
+          box.innerHTML = '<p class="text-xs text-slate-400">Pick a Topic pill when saving a note—or leave it on Auto to link shared keywords automatically!</p>';
+          return;
+        }
+
+        [...counts.entries()].sort((a, b) => b[1] - a[1]).forEach(([topic, cnt]) => {
+          const active = vaultActiveFilter && vaultActiveFilter.toLowerCase() === topic.toLowerCase();
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `px-2.5 py-1 rounded-full text-xs font-medium transition ${
+            active ? 'bg-cyan-600 text-white' : 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/25'
+          }`;
+          btn.textContent = `${topic} (${cnt})`;
+          btn.addEventListener('click', () => { vaultActiveFilter = active ? null : topic; openVault('notes'); });
+          box.appendChild(btn);
+        });
+      }
+
+      function renderVaultPane() {
+        renderVaultTopicPicker();
+        const isNotes = vaultViewMode === 'notes';
+        document.getElementById('vaultNotesView').classList.toggle('hidden', !isNotes);
+        document.getElementById('vaultGraphView').classList.toggle('hidden', isNotes);
+
+        document.getElementById('vaultModeNotesBtn').className = isNotes
+          ? 'px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm transition'
+          : 'px-3 py-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition';
+        document.getElementById('vaultModeGraphBtn').className = !isNotes
+          ? 'px-3 py-1.5 rounded-lg bg-cyan-600 text-white shadow-sm transition'
+          : 'px-3 py-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition';
+
+        if (isNotes) {
+          stopGraphLoop();
+          renderVaultNotesList();
+        } else {
+          rebuildGraphData();
+          startGraphLoop();
+        }
+      }
+
+      function renderVaultNotesList() {
+        const container = document.getElementById('vaultMessagesContainer');
+        const banner = document.getElementById('vaultFilterBanner');
+        const filterName = document.getElementById('vaultFilterName');
+        banner.classList.toggle('hidden', !vaultActiveFilter);
+        if (vaultActiveFilter) filterName.textContent = vaultActiveFilter;
+
+        let notes = state.vaultNotes || [];
+        if (vaultActiveFilter) {
+          const needle = vaultActiveFilter.toLowerCase();
+          notes = notes.filter((n) => extractVaultTokens(n).topics.some((t) => t.toLowerCase() === needle));
+        }
+
+        container.innerHTML = '';
+        if (notes.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'text-center py-12 px-4 text-xs text-slate-400 max-w-sm mx-auto leading-relaxed';
+          empty.innerHTML = vaultActiveFilter
+            ? 'No notes in this topic yet.'
+            : 'Your Personal Vault is empty.<br/>Tap a <strong>Topic</strong> pill below (or leave it on <strong>Auto</strong>) and drop a note—then tap <strong>Mindmap Web</strong>!';
+          container.appendChild(empty);
+          return;
+        }
+
+        notes.forEach((n) => {
+          const topics = extractVaultTokens(n).topics;
+          const pillsHtml = topics.map((t) => `<button type="button" data-vault-topic="${escapeHtml(t)}" class="px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 text-[10px] font-medium hover:bg-cyan-500/35 transition">${escapeHtml(t)}</button>`).join(' ');
+          const linksCount = (n.links || []).length;
+
+          const row = document.createElement('div');
+          row.className = 'flex justify-end msg-enter';
+          row.innerHTML = `
+            <div class="max-w-[85%] sm:max-w-[72%] px-3.5 py-2.5 rounded-2xl rounded-br-md bg-slate-800 border border-cyan-500/25 text-slate-100 shadow-sm text-sm leading-relaxed">
+              ${pillsHtml ? `<div class="flex flex-wrap gap-1 mb-1.5">${pillsHtml}</div>` : ''}
+              <p class="break-words whitespace-pre-wrap">${escapeHtml(n.text)}</p>
+              <div class="flex items-center justify-end gap-2 mt-1.5 text-[10px] text-slate-400">
+                ${linksCount > 0 ? `<span class="text-cyan-400">${linksCount} link${linksCount > 1 ? 's' : ''}</span>` : ''}
+                <span>${formatTime(n.ts)}</span>
+                <span>${n.status === 'queued' ? 'Queued' : 'Synced'}</span>
+                <button type="button" data-del-vault="${escapeHtml(n.id)}" class="text-slate-400 hover:text-rose-400 transition">Delete</button>
+              </div>
+            </div>
+          `;
+          row.querySelectorAll('[data-vault-topic]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              vaultActiveFilter = btn.dataset.vaultTopic;
+              renderVaultSidebarTags();
+              renderVaultNotesList();
+            });
+          });
+          row.querySelector('[data-del-vault]').addEventListener('click', () => deleteVaultNote(n.id));
+          container.appendChild(row);
+        });
+        container.scrollTop = container.scrollHeight;
+      }
+
+      function encodeVaultNote(note) {
+        return JSON.stringify({ __v: 2, text: note.text, topic: note.topic || '', links: note.links || [] });
+      }
+
+      function decodeVaultNote(raw) {
+        if (typeof raw === 'string' && raw.startsWith('{"__v":2,')) {
+          try {
+            const obj = JSON.parse(raw);
+            return { text: obj.text || '', topic: obj.topic || '', links: Array.isArray(obj.links) ? obj.links : [] };
+          } catch (_) {}
+        }
+        return { text: raw, topic: '', links: [] };
+      }
+
+      async function saveVaultNote(text) {
+        const clean = text.trim();
+        if (!clean || !state.user) return;
+        if (!Array.isArray(state.vaultNotes)) state.vaultNotes = [];
+        const note = {
+          id: 'v_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+          text: clean,
+          topic: selectedNoteTopic || '',
+          links: [],
+          ts: Date.now(),
+          status: state.offline ? 'queued' : 'synced'
+        };
+        state.vaultNotes.push(note);
+        persist();
+        renderVaultSidebarTags();
+        renderVaultPane();
+        if (!state.offline) {
+          const ok = await uploadVaultNote(note);
+          if (!ok) { note.status = 'queued'; persist(); renderVaultNotesList(); }
+        }
+      }
+
+      async function linkTwoVaultNotes(idA, idB) {
+        if (!idA || !idB || idA === idB) return;
+        const noteA = (state.vaultNotes || []).find((n) => n.id === idA);
+        if (!noteA) return;
+        if (!Array.isArray(noteA.links)) noteA.links = [];
+        if (!noteA.links.includes(idB)) {
+          noteA.links.push(idB);
+          persist();
+          rebuildGraphData();
+          showToast('Notes connected on your Mindmap!');
+          if (!state.offline) await uploadVaultNote(noteA, true);
+        }
+      }
+
+      async function uploadVaultNote(note, upsert = false) {
+        try {
+          const encrypted = await encryptForPeer(encodeVaultNote(note), state.user.privJwk, state.user.pubJwk, 'self::' + state.user.id);
+          await dbRequest('messages', {
+            method: 'POST',
+            headers: { 'Prefer': upsert ? 'resolution=merge-duplicates,return=minimal' : 'resolution=ignore-duplicates,return=minimal' },
+            body: { msg_id: note.id, link_id: 'vault::' + state.user.id, sender_id: state.user.id, ciphertext: encrypted.ciphertext, iv: encrypted.iv }
+          });
+          return true;
+        } catch (_) {
+          return false;
+        }
+      }
+
+      async function deleteVaultNote(noteId) {
+        deletedVaultIds.add(noteId);
+        state.vaultNotes = (state.vaultNotes || []).filter((n) => n.id !== noteId);
+        persist();
+        renderVaultSidebarTags();
+        renderVaultPane();
+        if (!state.offline) dbRequest(`messages?msg_id=eq.${encodeURIComponent(noteId)}`, { method: 'DELETE' }).catch(() => {});
+        showToast('Note deleted');
+      }
+
+      async function syncVaultNotes() {
+        if (!state.user || state.offline) return;
+        if (!Array.isArray(state.vaultNotes)) state.vaultNotes = [];
+        let changed = false;
+        for (const n of state.vaultNotes) {
+          if (n.status === 'queued') {
+            const ok = await uploadVaultNote(n);
+            if (ok) { n.status = 'synced'; changed = true; }
+          }
+        }
+        try {
+          const rows = await dbRequest(`messages?link_id=eq.${encodeURIComponent('vault::' + state.user.id)}&order=created_at.asc&limit=200`);
+          if (Array.isArray(rows)) {
+            for (const row of rows) {
+              if (deletedVaultIds.has(row.msg_id)) continue;
+              if (state.vaultNotes.some((n) => n.id === row.msg_id)) continue;
+              const rawPlain = await decryptFromPeer(row.ciphertext, row.iv, state.user.privJwk, state.user.pubJwk, 'self::' + state.user.id);
+              const parsed = decodeVaultNote(rawPlain);
+              state.vaultNotes.push({ id: row.msg_id, text: parsed.text, topic: parsed.topic, links: parsed.links, ts: new Date(row.created_at).getTime(), status: 'synced' });
+              changed = true;
+            }
+            state.vaultNotes.sort((a, b) => a.ts - b.ts);
+          }
+        } catch (_) {}
+        if (changed) {
+          persist();
+          renderVaultSidebarTags();
+          if (vaultOpen) renderVaultPane();
+        }
+      }
+
+      // --- Mindmap Canvas ---
+      let graphNodes = [];
+      let graphEdges = [];
+      let graphAnimId = null;
+      let draggedNode = null;
+      let selectedGraphNode = null;
+
+      function rebuildGraphData() {
+        const canvas = document.getElementById('vaultGraphCanvas');
+        const rect = canvas.parentElement.getBoundingClientRect();
+        const W = Math.max(300, rect.width || 600);
+        const H = Math.max(300, rect.height || 400);
+
+        const prevPos = new Map(graphNodes.map((n) => [n.id, { x: n.x, y: n.y }]));
+        const nodesMap = new Map();
+        const edges = [];
+        const edgeKeys = new Set();
+
+        function addEdge(src, tgt, kind = 'topic') {
+          const key = [src, tgt].sort().join('--');
+          if (edgeKeys.has(key)) return;
+          edgeKeys.add(key);
+          edges.push({ source: src, target: tgt, kind });
+        }
+
+        const notes = state.vaultNotes || [];
+        const keywordMap = new Map();
+
+        notes.forEach((note, idx) => {
+          const angle = (idx / Math.max(1, notes.length)) * Math.PI * 2;
+          const old = prevPos.get(note.id);
+          const shortTitle = note.text.slice(0, 24) + (note.text.length > 24 ? '…' : '');
+          nodesMap.set(note.id, {
+            id: note.id, kind: 'note', label: shortTitle, fullText: note.text, topic: note.topic || '',
+            r: 8, x: old ? old.x : W / 2 + Math.cos(angle) * 95, y: old ? old.y : H / 2 + Math.sin(angle) * 95, vx: 0, vy: 0
+          });
+
+          extractVaultTokens(note).topics.forEach((tp) => {
+            const tid = 'topic:' + tp.toLowerCase();
+            if (!nodesMap.has(tid)) {
+              const p = prevPos.get(tid);
+              nodesMap.set(tid, {
+                id: tid, kind: 'topic', label: tp, fullText: '', r: 12,
+                x: p ? p.x : W / 2 + (Math.random() - 0.5) * 160, y: p ? p.y : H / 2 + (Math.random() - 0.5) * 160, vx: 0, vy: 0
+              });
+            }
+            addEdge(note.id, tid, 'topic');
+          });
+
+          extractAutoKeywords(note.text).forEach((kw) => {
+            if (!keywordMap.has(kw)) keywordMap.set(kw, []);
+            keywordMap.get(kw).push(note.id);
+          });
+        });
+
+        notes.forEach((note) => {
+          (note.links || []).forEach((targetId) => { if (nodesMap.has(targetId)) addEdge(note.id, targetId, 'manual'); });
+        });
+
+        keywordMap.forEach((noteIds) => {
+          if (noteIds.length >= 2 && noteIds.length <= 6) {
+            for (let i = 0; i < noteIds.length - 1; i++) addEdge(noteIds[i], noteIds[i + 1], 'auto');
+          }
+        });
+
+        graphNodes = [...nodesMap.values()];
+        graphEdges = edges;
+      }
+
+      function stopGraphLoop() {
+        if (graphAnimId) { cancelAnimationFrame(graphAnimId); graphAnimId = null; }
+      }
+
+      function startGraphLoop() {
+        stopGraphLoop();
+        const canvas = document.getElementById('vaultGraphCanvas');
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+
+        function step() {
+          if (!vaultOpen || vaultViewMode !== 'graph') { graphAnimId = null; return; }
+          const parent = canvas.parentElement;
+          const W = Math.max(300, parent.clientWidth);
+          const H = Math.max(300, parent.clientHeight);
+          const dpr = window.devicePixelRatio || 1;
+          if (canvas.width !== Math.floor(W * dpr) || canvas.height !== Math.floor(H * dpr)) {
+            canvas.width = Math.floor(W * dpr);
+            canvas.height = Math.floor(H * dpr);
+          }
+
+          ctx.save();
+          ctx.scale(dpr, dpr);
+          ctx.fillStyle = '#020617';
+          ctx.fillRect(0, 0, W, H);
+
+          if (graphNodes.length === 0) {
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '13px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('Drop a few notes below to watch your Mindmap Web grow!', W / 2, H / 2);
+            ctx.restore();
+            graphAnimId = requestAnimationFrame(step);
+            return;
+          }
+
+          const nodeById = new Map(graphNodes.map((n) => [n.id, n]));
+          for (let i = 0; i < graphNodes.length; i++) {
+            const a = graphNodes[i];
+            if (a !== draggedNode) { a.vx += (W / 2 - a.x) * 0.0022; a.vy += (H / 2 - a.y) * 0.0022; }
+            for (let j = i + 1; j < graphNodes.length; j++) {
+              const b = graphNodes[j];
+              const dx = b.x - a.x, dy = b.y - a.y;
+              const distSq = dx * dx + dy * dy + 0.01, dist = Math.sqrt(distSq);
+              const force = Math.min(8, 1000 / distSq);
+              const fx = (dx / dist) * force, fy = (dy / dist) * force;
+              if (a !== draggedNode) { a.vx -= fx; a.vy -= fy; }
+              if (b !== draggedNode) { b.vx += fx; b.vy += fy; }
+            }
+          }
+          graphEdges.forEach((e) => {
+            const a = nodeById.get(e.source), b = nodeById.get(e.target);
+            if (!a || !b) return;
+            const dx = b.x - a.x, dy = b.y - a.y, dist = Math.sqrt(dx * dx + dy * dy) || 1;
+            const diff = (dist - 96) * 0.035;
+            const fx = (dx / dist) * diff, fy = (dy / dist) * diff;
+            if (a !== draggedNode) { a.vx += fx; a.vy += fy; }
+            if (b !== draggedNode) { b.vx -= fx; b.vy -= fy; }
+          });
+          graphNodes.forEach((n) => {
+            if (n !== draggedNode) {
+              n.vx *= 0.84; n.vy *= 0.84;
+              n.x = Math.max(30, Math.min(W - 30, n.x + n.vx));
+              n.y = Math.max(60, Math.min(H - 30, n.y + n.vy));
+            }
+          });
+
+          const searchNeedle = (document.getElementById('graphSearchInput').value || '').trim().toLowerCase();
+          graphEdges.forEach((e) => {
+            const a = nodeById.get(e.source), b = nodeById.get(e.target);
+            if (!a || !b) return;
+            const hi = selectedGraphNode && (selectedGraphNode.id === a.id || selectedGraphNode.id === b.id);
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+            ctx.strokeStyle = hi ? 'rgba(34,211,238,0.85)' : (e.kind === 'auto' ? 'rgba(16,185,129,0.4)' : 'rgba(148,163,184,0.28)');
+            ctx.lineWidth = hi ? 2 : 1.1;
+            ctx.stroke();
+          });
+
+          graphNodes.forEach((n) => {
+            const match = !searchNeedle || n.label.toLowerCase().includes(searchNeedle) || n.fullText.toLowerCase().includes(searchNeedle);
+            const sel = selectedGraphNode && selectedGraphNode.id === n.id;
+            ctx.globalAlpha = match ? 1 : 0.2;
+            ctx.beginPath(); ctx.arc(n.x, n.y, sel ? n.r + 3 : n.r, 0, Math.PI * 2);
+            ctx.fillStyle = n.kind === 'topic' ? '#06b6d4' : '#e2e8f0';
+            ctx.fill();
+            if (sel) { ctx.lineWidth = 2.5; ctx.strokeStyle = '#22d3ee'; ctx.stroke(); }
+            ctx.fillStyle = n.kind === 'note' ? '#cbd5e1' : '#f8fafc';
+            ctx.font = n.kind === 'note' ? '11px Inter, sans-serif' : '600 12px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(n.label, n.x, n.y + n.r + 14);
+            ctx.globalAlpha = 1;
+          });
+          ctx.restore();
+          graphAnimId = requestAnimationFrame(step);
+        }
+        graphAnimId = requestAnimationFrame(step);
+      }
+
+      function showGraphNodeInspector(node) {
+        selectedGraphNode = node;
+        const card = document.getElementById('graphNodeCard');
+        const linkControls = document.getElementById('graphLinkControls');
+        if (!node) { card.classList.add('hidden'); return; }
+        document.getElementById('graphNodeType').textContent = node.kind === 'topic' ? 'Topic Hub' : (node.topic ? 'Note · ' + node.topic : 'Vault Note');
+        document.getElementById('graphNodeTitle').textContent = node.kind === 'note' ? 'Selected Note' : node.label;
+        if (node.kind === 'note') {
+          document.getElementById('graphNodeBody').textContent = node.fullText;
+          const others = (state.vaultNotes || []).filter((n) => n.id !== node.id);
+          const select = document.getElementById('graphLinkTargetSelect');
+          select.innerHTML = '';
+          if (others.length > 0) {
+            others.forEach((o) => {
+              const opt = document.createElement('option');
+              opt.value = o.id;
+              opt.textContent = 'Connect to: ' + o.text.slice(0, 28) + (o.text.length > 28 ? '…' : '');
+              select.appendChild(opt);
+            });
+            linkControls.classList.remove('hidden');
+          } else {
+            linkControls.classList.add('hidden');
+          }
+        } else {
+          linkControls.classList.add('hidden');
+          const connected = graphEdges
+            .filter((e) => e.target === node.id || e.source === node.id)
+            .map((e) => graphNodes.find((n) => n.id === (e.source === node.id ? e.target : e.source)))
+            .filter((n) => n && n.kind === 'note');
+          document.getElementById('graphNodeBody').textContent = connected.length > 0 ? connected.map((c) => '• ' + c.fullText).join('\n') : 'No connected notes yet.';
+        }
+        card.classList.remove('hidden');
+      }
+
+      // --- Live Cloud Sync (Contacts, Requests, Messages, Receipts, Edits, Deletes, Reactions) ---
+      async function syncWithCloud() {
+        if (!state.user || state.offline || isSyncing) return;
+        isSyncing = true;
+        try {
+          const myIdEnc = encodeURIComponent(state.user.id);
+          const [linksA, linksB] = await Promise.all([
+            dbRequest(`links?user_a=eq.${myIdEnc}&select=*`).catch(() => []),
+            dbRequest(`links?user_b=eq.${myIdEnc}&select=*`).catch(() => [])
+          ]);
+          const links = [...(Array.isArray(linksA) ? linksA : []), ...(Array.isArray(linksB) ? linksB : [])];
+          let changed = false;
+
+          if (links.length > 0) {
+            const peerMap = new Map();
+            links.forEach((l) => {
+              const pid = l.user_a === state.user.id ? l.user_b : l.user_a;
+              if (pid === state.user.id) return;
+              const prev = peerMap.get(pid) || false;
+              peerMap.set(pid, prev || l.user_a === state.user.id);
+            });
+            for (const [pid, initiatedByMe] of peerMap.entries()) {
+              const entry = { peerId: pid, initiatedByMe };
+              if (state.contacts.some((c) => c.id === pid)) continue;
+              if ((state.pendingRequests || []).some((r) => r.id === pid)) continue;
+              if ((state.ignoredIds || []).includes(pid)) continue;
+
+              try {
+                const users = await dbRequest(`users?user_id=eq.${encodeURIComponent(pid)}&select=user_id,display_name,public_key`);
+                if (Array.isArray(users) && users[0]) {
+                  const u = users[0];
+                  const parsed = JSON.parse(u.public_key);
+                  // If Open to Nearby is ON or I initiated the link, auto-add; otherwise put in Message Requests!
+                  if (entry.initiatedByMe || state.openToNearby) {
+                    state.contacts.unshift({ id: u.user_id, name: u.display_name, pubJwk: parsed.pub });
+                    if (!state.messages[u.user_id]) state.messages[u.user_id] = [];
+                  } else {
+                    if (!Array.isArray(state.pendingRequests)) state.pendingRequests = [];
+                    state.pendingRequests.unshift({ id: u.user_id, name: u.display_name, pubJwk: parsed.pub });
+                    showToast('New message request from ' + u.display_name, 'amber');
+                  }
+                  changed = true;
+                }
+              } catch (_) {}
+            }
+          }
+
+          const rank = { queued: 0, sent: 1, delivered: 2, seen: 3 };
+
+          for (const contact of state.contacts) {
+            const lid = pairLinkId(state.user.id, contact.id);
+            const rows = await dbRequest(`messages?link_id=eq.${encodeURIComponent(lid)}&order=created_at.asc&limit=200`);
+            if (!Array.isArray(rows)) continue;
+            if (!state.messages[contact.id]) state.messages[contact.id] = [];
+
+            const remoteIds = new Set(rows.map((r) => r.msg_id));
+            const beforeLen = state.messages[contact.id].length;
+            state.messages[contact.id] = state.messages[contact.id].filter((m) => {
+              if (m.burnSec && m.status !== 'queued' && !remoteIds.has(m.id)) return false;
+              return true;
+            });
+            if (state.messages[contact.id].length !== beforeLen) changed = true;
+
+            for (const row of rows) {
+              if (deletedMsgIds.has(row.msg_id) || (state.deletedForMe || []).includes(row.msg_id)) continue;
+              const rawPlain = await decryptFromPeer(row.ciphertext, row.iv, state.user.privJwk, contact.pubJwk, contact.id);
+              const payload = decodeRichPayload(rawPlain);
+
+              // Control events (receipts, edits, deletes, reactions)
+              if (payload.kind === 'receipt') {
+                if (row.sender_id !== state.user.id) {
+                  const target = state.messages[contact.id].find((m) => m.id === payload.targetId);
+                  if (target && (rank[payload.state] || 0) > (rank[target.status] || 0)) {
+                    target.status = payload.state;
+                    changed = true;
+                  }
+                }
+                continue;
+              }
+              if (payload.kind === 'edit') {
+                const target = state.messages[contact.id].find((m) => m.id === payload.targetId);
+                if (target && target.text !== payload.text) {
+                  target.text = payload.text;
+                  target.edited = true;
+                  changed = true;
+                }
+                continue;
+              }
+              if (payload.kind === 'delete' && Array.isArray(payload.targetIds)) {
+                const delSet = new Set(payload.targetIds);
+                payload.targetIds.forEach((id) => deletedMsgIds.add(id));
+                const prevLen = state.messages[contact.id].length;
+                state.messages[contact.id] = state.messages[contact.id].filter((m) => !delSet.has(m.id));
+                if (state.messages[contact.id].length !== prevLen) changed = true;
+                continue;
+              }
+              if (payload.kind === 'react') {
+                const target = state.messages[contact.id].find((m) => m.id === payload.targetId);
+                if (target) {
+                  if (!target.reactions) target.reactions = {};
+                  if (!target.reactions[payload.emoji]) target.reactions[payload.emoji] = [];
+                  const idx = target.reactions[payload.emoji].indexOf(row.sender_id);
+                  if (payload.added && idx === -1) { target.reactions[payload.emoji].push(row.sender_id); changed = true; }
+                  if (!payload.added && idx !== -1) { target.reactions[payload.emoji].splice(idx, 1); changed = true; }
+                }
+                continue;
+              }
+
+              // Regular chat message
+              if (state.messages[contact.id].some((m) => m.id === row.msg_id)) continue;
+              state.messages[contact.id].push({
+                id: row.msg_id,
+                sender: row.sender_id,
+                text: payload.text || '',
+                burnSec: payload.burnSec || 0,
+                replyTo: payload.replyTo || null,
+                reactions: {},
+                edited: Boolean(payload.edited),
+                mediaType: payload.mediaType || null,
+                mediaData: payload.mediaData || null,
+                fileName: payload.fileName || null,
+                ts: new Date(row.created_at).getTime(),
+                status: row.sender_id === state.user.id ? 'sent' : 'delivered'
+              });
+              changed = true;
+
+              if (row.sender_id !== state.user.id) {
+                const isViewingThisChat = !vaultOpen && !activeTunnelCode && state.activeContactId === contact.id;
+                sendReceiptIfNeeded(contact, row.msg_id, isViewingThisChat ? 'seen' : 'delivered');
+                if (!isViewingThisChat) {
+                  if (!state.unreadCounts) state.unreadCounts = {};
+                  state.unreadCounts[contact.id] = (state.unreadCounts[contact.id] || 0) + 1;
+                }
+                playChime();
+              }
+            }
+            state.messages[contact.id].sort((a, b) => a.ts - b.ts);
+          }
+
+          if (changed) {
+            persist();
+            renderRequests();
+            renderContacts();
+            renderRightPane();
+          }
+        } catch (_) {
+        } finally {
+          isSyncing = false;
+        }
+      }
+
+      function startPolling() {
+        if (pollTimer) clearInterval(pollTimer);
+        if (burnTickTimer) clearInterval(burnTickTimer);
+
+        pollTimer = setInterval(() => {
+          if (!state.offline && state.user && !state.locked && !document.hidden) {
+            flushOfflineQueue().then(syncWithCloud).then(syncActiveTunnels).then(syncVaultNotes);
+            if (state.openToNearby) updateNearbyPresence();
+          }
+        }, 3500);
+
+        burnTickTimer = setInterval(() => {
+          if (state.user && !state.locked) burnExpiredMessages();
+        }, 1000);
+      }
+
+      // --- Share Modal (Standard + One-Time Link) ---
+      function renderQrForLink(link) {
+        document.getElementById('inviteLinkField').value = link;
+        const qrBox = document.getElementById('qrBox');
+        qrBox.innerHTML = '';
+        try {
+          if (typeof window.qrcode === 'function') {
+            const qr = window.qrcode(0, 'M');
+            qr.addData(link);
+            qr.make();
+            qrBox.innerHTML = qr.createSvgTag(4, 0);
+            const svg = qrBox.querySelector('svg');
+            if (svg) { svg.setAttribute('width', '160'); svg.setAttribute('height', '160'); svg.style.display = 'block'; }
+          } else {
+            throw new Error('offline');
+          }
+        } catch (_) {
+          qrBox.innerHTML = `<div class="w-40 h-40 flex flex-col items-center justify-center text-slate-800 text-center p-2 border-2 border-dashed border-slate-300 rounded-lg"><span class="font-mono font-bold text-sm">${escapeHtml(state.user.id)}</span></div>`;
+        }
+      }
+
+      function getBaseShareUrl() {
+        return (window.location.href && window.location.href.startsWith('http'))
+          ? window.location.href.split('#')[0]
+          : 'https://yourusername.github.io/linkchat/';
+      }
+
+      function openShareModal() {
+        if (!state.user) return;
+        document.getElementById('shareNameLabel').textContent = state.user.name;
+        document.getElementById('shareIdLabel').textContent = state.user.id;
+        document.getElementById('inviteLinkLabel').textContent = 'Standard Invite Link';
+        renderQrForLink(`${getBaseShareUrl()}#pair=${encodeURIComponent(state.user.id)}`);
+        document.getElementById('shareModal').classList.remove('hidden');
+      }
+
+      async function generateOneTimeInviteLink() {
+        if (!state.user || state.offline) { showToast('Go online to create a one-time link', 'amber'); return; }
+        const token = makeTunnelCode('ONCE');
+        try {
+          await dbRequest('tunnels', {
+            method: 'POST',
+            headers: { 'Prefer': 'return=minimal' },
+            body: { code: token, host_id: state.user.id, scratchpad: 'one-time-invite', active: true }
+          });
+          const link = `${getBaseShareUrl()}#pair=${encodeURIComponent(state.user.id)}&once=${token}`;
+          document.getElementById('inviteLinkLabel').textContent = 'One-Time Invite Link (expires after 1 use)';
+          renderQrForLink(link);
+          copyText(link, 'One-time invite link created & copied!');
+        } catch (_) {
+          showToast('Could not generate one-time link', 'rose');
+        }
+      }
+
+
+      async function handleUpdateAccount(newNameRaw, newPassword) {
+        const msgEl = document.getElementById('accountUpdateMsg');
+        const btn = document.getElementById('accountSaveBtn');
+        msgEl.classList.add('hidden');
+        btn.disabled = true;
+        btn.textContent = 'Saving...';
+
+        try {
+          const newName = newNameRaw.trim();
+          const patch = { display_name: newName };
+
+          if (newPassword && newPassword.length >= 4) {
+            const newHash = await hashPassword(newPassword, state.user.id);
+            const salt = crypto.getRandomValues(new Uint8Array(16));
+            const iv = crypto.getRandomValues(new Uint8Array(12));
+            const wrapKey = await derivePasswordKey(newPassword, salt);
+            const encPriv = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, wrapKey, enc.encode(JSON.stringify(state.user.privJwk)));
+            patch.password_hash = newHash;
+            patch.public_key = JSON.stringify({
+              pub: state.user.pubJwk,
+              encPriv: toBase64(encPriv),
+              salt: toBase64(salt),
+              iv: toBase64(iv)
+            });
+            state.user.passwordHash = newHash;
+          }
+
+          await dbRequest(`users?user_id=eq.${encodeURIComponent(state.user.id)}`, {
+            method: 'PATCH',
+            headers: { 'Prefer': 'return=minimal' },
+            body: patch
+          });
+
+          state.user.name = newName;
+          persist();
+          renderProfile();
+          document.getElementById('accountNewPassInput').value = '';
+          msgEl.className = 'text-xs text-emerald-500';
+          msgEl.textContent = newPassword ? 'Name & password updated!' : 'Display name updated!';
+          msgEl.classList.remove('hidden');
+        } catch (_) {
+          msgEl.className = 'text-xs text-rose-500';
+          msgEl.textContent = 'Could not update right now — check your internet connection.';
+          msgEl.classList.remove('hidden');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Save Changes';
+        }
+      }
+
+      function signOut() {
+        if (pollTimer) clearInterval(pollTimer);
+        if (burnTickTimer) clearInterval(burnTickTimer);
+        if (state.openToNearby) { state.openToNearby = false; updateNearbyPresence(); }
+        state.user = null;
+        state.contacts = [];
+        state.pendingRequests = [];
+        state.messages = {};
+        state.vaultNotes = [];
+        state.activeContactId = null;
+        state.locked = false;
+        tunnels = {};
+        activeTunnelCode = null;
+        vaultOpen = false;
+        vaultActiveFilter = null;
+        sharedKeyCache.clear();
+        burnTimers.clear();
+        sentReceipts.clear();
+        clearPersistentStorage();
+        try { sessionStorage.removeItem(STORAGE_KEY); } catch (_) {}
+        document.getElementById('accountModal').classList.add('hidden');
+        renderAll();
+        showToast('Signed out');
+      }
+
+      // --- Event Wiring ---
+      function wireEvents() {
+        document.getElementById('tabSignupBtn').addEventListener('click', () => {
+          document.getElementById('signupForm').classList.remove('hidden');
+          document.getElementById('loginForm').classList.add('hidden');
+          document.getElementById('tabSignupBtn').className = 'py-2 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm transition';
+          document.getElementById('tabLoginBtn').className = 'py-2 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition';
+        });
+        document.getElementById('tabLoginBtn').addEventListener('click', () => {
+          document.getElementById('loginForm').classList.remove('hidden');
+          document.getElementById('signupForm').classList.add('hidden');
+          document.getElementById('tabLoginBtn').className = 'py-2 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm transition';
+          document.getElementById('tabSignupBtn').className = 'py-2 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition';
+        });
+
+        document.getElementById('signupForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          handleSignUp(document.getElementById('signupName').value, document.getElementById('signupPassword').value);
+        });
+        document.getElementById('loginForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          handleLogin(document.getElementById('loginId').value, document.getElementById('loginPassword').value);
+        });
+
+        // Sidebar tabs
+        document.getElementById('navChatsTab').addEventListener('click', () => { sidebarTab = 'chats'; renderSidebarTabs(); });
+        document.getElementById('navTunnelsTab').addEventListener('click', () => { sidebarTab = 'tunnels'; renderSidebarTabs(); });
+        document.getElementById('navVaultTab').addEventListener('click', () => openVault());
+        document.getElementById('navNearbyTab').addEventListener('click', () => { sidebarTab = 'nearby'; renderSidebarTabs(); scanNearbyPeople(); });
+
+        // Nearby controls
+        document.getElementById('nearbyToggleBtn').addEventListener('click', async () => {
+          state.openToNearby = !state.openToNearby;
+          persist();
+          renderNearbyPanel();
+          await updateNearbyPresence();
+          showToast(state.openToNearby ? 'You are now visible to people nearby' : 'You are now hidden from Nearby');
+        });
+        document.getElementById('scanNearbyBtn').addEventListener('click', scanNearbyPeople);
+
+        // Vault controls
+        document.getElementById('openVaultNotesBtn').addEventListener('click', () => openVault('notes'));
+        document.getElementById('openVaultGraphBtn').addEventListener('click', () => openVault('graph'));
+        document.getElementById('vaultModeNotesBtn').addEventListener('click', () => openVault('notes'));
+        document.getElementById('vaultModeGraphBtn').addEventListener('click', () => openVault('graph'));
+        document.getElementById('vaultBackBtn').addEventListener('click', showMobileSidebar);
+        document.getElementById('clearVaultFilterBtn').addEventListener('click', () => { vaultActiveFilter = null; renderVaultSidebarTags(); renderVaultNotesList(); });
+        document.getElementById('vaultClearBannerBtn').addEventListener('click', () => { vaultActiveFilter = null; renderVaultSidebarTags(); renderVaultNotesList(); });
+        document.getElementById('vaultMessageForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const input = document.getElementById('vaultMessageInput');
+          saveVaultNote(input.value);
+          input.value = '';
+          input.focus();
+        });
+        document.getElementById('graphResetBtn').addEventListener('click', () => {
+          graphNodes = []; selectedGraphNode = null;
+          document.getElementById('graphNodeCard').classList.add('hidden');
+          rebuildGraphData();
+        });
+        document.getElementById('closeGraphCardBtn').addEventListener('click', () => showGraphNodeInspector(null));
+        document.getElementById('graphLinkConnectBtn').addEventListener('click', () => {
+          if (!selectedGraphNode || selectedGraphNode.kind !== 'note') return;
+          linkTwoVaultNotes(selectedGraphNode.id, document.getElementById('graphLinkTargetSelect').value);
+        });
+        document.getElementById('addTopicPillBtn').addEventListener('click', () => {
+          document.getElementById('addTopicPillBtn').classList.add('hidden');
+          document.getElementById('newTopicInlineForm').classList.remove('hidden');
+          document.getElementById('newTopicInlineInput').value = '';
+          document.getElementById('newTopicInlineInput').focus();
+        });
+        document.getElementById('newTopicInlineForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const val = document.getElementById('newTopicInlineInput').value.trim();
+          if (val) {
+            if (!customTopics.includes(val)) customTopics.push(val);
+            selectedNoteTopic = val;
+          }
+          document.getElementById('newTopicInlineForm').classList.add('hidden');
+          document.getElementById('addTopicPillBtn').classList.remove('hidden');
+          renderVaultTopicPicker();
+        });
+
+        // Mindmap pointer events
+        const graphCanvas = document.getElementById('vaultGraphCanvas');
+        const getPt = (e) => {
+          const rect = graphCanvas.getBoundingClientRect();
+          const cx = e.touches ? e.touches[0].clientX : e.clientX;
+          const cy = e.touches ? e.touches[0].clientY : e.clientY;
+          return { x: cx - rect.left, y: cy - rect.top };
+        };
+        const hitNode = (pt) => {
+          for (let i = graphNodes.length - 1; i >= 0; i--) {
+            const n = graphNodes[i];
+            if ((pt.x - n.x) ** 2 + (pt.y - n.y) ** 2 <= (n.r + 10) ** 2) return n;
+          }
+          return null;
+        };
+        const onDown = (e) => { const h = hitNode(getPt(e)); draggedNode = h; showGraphNodeInspector(h); };
+        const onMove = (e) => { if (!draggedNode) return; const pt = getPt(e); draggedNode.x = pt.x; draggedNode.y = pt.y; draggedNode.vx = 0; draggedNode.vy = 0; };
+        const onUp = () => { draggedNode = null; };
+        graphCanvas.addEventListener('mousedown', onDown);
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
+        graphCanvas.addEventListener('touchstart', onDown, { passive: true });
+        window.addEventListener('touchmove', onMove, { passive: true });
+        window.addEventListener('touchend', onUp);
+
+        // Header & Lock
+        document.getElementById('soundToggleBtn').addEventListener('click', () => {
+          state.soundOn = !state.soundOn;
+          persist();
+          renderTheme();
+          if (state.soundOn) playChime();
+        });
+        document.getElementById('themeToggleBtn').addEventListener('click', () => { state.theme = state.theme === 'dark' ? 'light' : 'dark'; persist(); renderTheme(); });
+        document.getElementById('copyHeaderIdBtn').addEventListener('click', () => { if (state.user) copyText(state.user.id, 'Copied your ID: ' + state.user.id); });
+        document.getElementById('lockAppBtn').addEventListener('click', () => {
+          state.locked = true; persist();
+          document.getElementById('unlockPassword').value = '';
+          document.getElementById('unlockError').classList.add('hidden');
+          renderShellVisibility();
+          document.getElementById('unlockPassword').focus();
+        });
+        document.getElementById('unlockForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          if (!state.user) return;
+          const enteredHash = await hashPassword(document.getElementById('unlockPassword').value, state.user.id);
+          if (enteredHash === state.user.passwordHash) { state.locked = false; persist(); renderShellVisibility(); showToast('Unlocked'); }
+          else document.getElementById('unlockError').classList.remove('hidden');
+        });
+        document.getElementById('signOutFromLockBtn').addEventListener('click', signOut);
+        document.getElementById('signOutBtn').addEventListener('click', signOut);
+        document.getElementById('accountBtn').addEventListener('click', () => {
+          if (state.user) document.getElementById('accountEditNameInput').value = state.user.name;
+          document.getElementById('accountNewPassInput').value = '';
+          document.getElementById('accountUpdateMsg').classList.add('hidden');
+          document.getElementById('accountModal').classList.remove('hidden');
+        });
+        document.getElementById('accountCopyIdBtn').addEventListener('click', (e) => { if (state.user) copyText(state.user.id, '', e.currentTarget); });
+        document.getElementById('updateAccountForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          handleUpdateAccount(document.getElementById('accountEditNameInput').value, document.getElementById('accountNewPassInput').value);
+        });
+
+        // Offline Toggle
+        document.getElementById('toggleOfflineBtn').addEventListener('click', () => {
+          state.offline = !state.offline; persist(); renderConnectionBar();
+          if (!state.offline) flushOfflineQueue().then(syncWithCloud).then(syncActiveTunnels).then(syncVaultNotes);
+          else showToast('Offline mode on — messages will queue with a clock icon', 'amber');
+        });
+        document.getElementById('quickReconnectBtn').addEventListener('click', () => {
+          state.offline = false; persist(); renderConnectionBar();
+          flushOfflineQueue().then(syncWithCloud).then(syncActiveTunnels).then(syncVaultNotes);
+        });
+
+        // Share & Add Friend
+        document.getElementById('shareLinkBtn').addEventListener('click', openShareModal);
+        document.getElementById('emptyShareBtn').addEventListener('click', openShareModal);
+        document.getElementById('copyInviteLinkBtn').addEventListener('click', (e) => copyText(document.getElementById('inviteLinkField').value, '', e.currentTarget));
+        document.getElementById('copyIdOnlyBtn').addEventListener('click', (e) => { if (state.user) copyText(state.user.id, '', e.currentTarget); });
+        document.getElementById('generateOneTimeLinkBtn').addEventListener('click', generateOneTimeInviteLink);
+
+        const openAddModal = () => {
+          document.getElementById('friendIdOrLinkInput').value = '';
+          document.getElementById('addFriendError').classList.add('hidden');
+          document.getElementById('addFriendModal').classList.remove('hidden');
+          document.getElementById('friendIdOrLinkInput').focus();
+        };
+        document.getElementById('addFriendBtn').addEventListener('click', openAddModal);
+        document.getElementById('emptyAddBtn').addEventListener('click', openAddModal);
+        document.getElementById('addFriendForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const errEl = document.getElementById('addFriendError');
+          const btn = document.getElementById('addFriendSubmitBtn');
+          errEl.classList.add('hidden'); btn.disabled = true; btn.textContent = 'Connecting...';
+          try {
+            const ok = await connectFriendById(document.getElementById('friendIdOrLinkInput').value);
+            if (ok) document.getElementById('addFriendModal').classList.add('hidden');
+          } catch (err) {
+            errEl.textContent = err.message || 'Could not find that user.';
+            errEl.classList.remove('hidden');
+          } finally {
+            btn.disabled = false; btn.textContent = 'Connect & Start Chat';
+          }
+        });
+
+        // Multi-Select, Edit, Delete
+        document.getElementById('selectMsgsToggleBtn').addEventListener('click', () => {
+          selectionMode = true;
+          selectedMsgIds.clear();
+          renderSelectionBar();
+          renderRightPane();
+        });
+        document.getElementById('cancelSelectBtn').addEventListener('click', () => {
+          exitSelectionMode();
+          renderRightPane();
+        });
+        document.getElementById('deleteSelectedBtn').addEventListener('click', openDeleteChoiceModal);
+        document.getElementById('confirmDeleteForMeBtn').addEventListener('click', () => executeDeleteMessages(false));
+        document.getElementById('confirmDeleteForAllBtn').addEventListener('click', () => executeDeleteMessages(true));
+        document.getElementById('chatSearchToggleBtn').addEventListener('click', () => {
+          const bar = document.getElementById('chatSearchBar');
+          const open = bar.classList.toggle('hidden');
+          if (!open) document.getElementById('chatSearchInput').focus();
+          else { chatSearchQuery = ''; document.getElementById('chatSearchInput').value = ''; renderRightPane(); }
+        });
+        document.getElementById('chatSearchCloseBtn').addEventListener('click', () => {
+          document.getElementById('chatSearchBar').classList.add('hidden');
+          chatSearchQuery = '';
+          document.getElementById('chatSearchInput').value = '';
+          renderRightPane();
+        });
+        document.getElementById('chatSearchInput').addEventListener('input', (e) => {
+          chatSearchQuery = e.target.value;
+          const c = state.contacts.find((x) => x.id === state.activeContactId);
+          if (c) renderActiveChat(c);
+        });
+        document.getElementById('editSelectedBtn').addEventListener('click', () => {
+          if (selectedMsgIds.size !== 1 || !state.activeContactId) return;
+          const id = [...selectedMsgIds][0];
+          const msg = (state.messages[state.activeContactId] || []).find((m) => m.id === id);
+          if (!msg) return;
+          editingMsg = { id: msg.id, contactId: state.activeContactId, originalText: msg.text };
+          replyTarget = null;
+          exitSelectionMode();
+          renderRightPane();
+          const input = document.getElementById('messageInput');
+          input.value = msg.text;
+          input.focus();
+        });
+        document.getElementById('clearComposerContextBtn').addEventListener('click', () => {
+          replyTarget = null;
+          editingMsg = null;
+          document.getElementById('messageInput').value = '';
+          renderComposerContext();
+        });
+
+        // Burn, File Drop, Voice Clips, Message Form
+        document.getElementById('burnToggleBtn').addEventListener('click', () => { burnModeOn = !burnModeOn; renderBurnToggle(); });
+        document.getElementById('burnOffQuickBtn').addEventListener('click', () => { burnModeOn = false; renderBurnToggle(); });
+        document.getElementById('attachFileBtn').addEventListener('click', () => document.getElementById('fileUploadInput').click());
+        document.getElementById('fileUploadInput').addEventListener('change', (e) => {
+          if (e.target.files && e.target.files[0]) handleFileSelected(e.target.files[0]);
+          e.target.value = '';
+        });
+        document.getElementById('voiceRecBtn').addEventListener('click', toggleVoiceRecording);
+        document.getElementById('messagesContainer').addEventListener('click', () => {
+          if (activeMenuMsgId) {
+            activeMenuMsgId = null;
+            const c = state.contacts.find((x) => x.id === state.activeContactId);
+            if (c) renderActiveChat(c);
+          }
+        });
+        document.getElementById('messageForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const input = document.getElementById('messageInput');
+          sendMessage(input.value);
+          input.value = '';
+          input.focus();
+        });
+        document.getElementById('searchChatsInput').addEventListener('input', renderContacts);
+        document.getElementById('syncNowBtn').addEventListener('click', () => syncWithCloud().then(() => showToast('Chats refreshed')));
+        document.getElementById('backToListBtn').addEventListener('click', showMobileSidebar);
+        document.getElementById('tunnelBackBtn').addEventListener('click', showMobileSidebar);
+
+        // Tunnels
+        document.getElementById('createTunnelBtn').addEventListener('click', createNewTunnel);
+        document.getElementById('emptyTunnelBtn').addEventListener('click', createNewTunnel);
+        document.getElementById('joinTunnelBtn').addEventListener('click', () => {
+          document.getElementById('joinTunnelCodeInput').value = '';
+          document.getElementById('joinTunnelError').classList.add('hidden');
+          document.getElementById('joinTunnelModal').classList.remove('hidden');
+          document.getElementById('joinTunnelCodeInput').focus();
+        });
+        document.getElementById('joinTunnelForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const errEl = document.getElementById('joinTunnelError');
+          const btn = document.getElementById('joinTunnelSubmitBtn');
+          errEl.classList.add('hidden'); btn.disabled = true; btn.textContent = 'Joining...';
+          try {
+            const ok = await joinTunnelByCode(document.getElementById('joinTunnelCodeInput').value);
+            if (ok) document.getElementById('joinTunnelModal').classList.add('hidden');
+          } catch (err) {
+            errEl.textContent = err.message || 'Could not join Tunnel.';
+            errEl.classList.remove('hidden');
+          } finally {
+            btn.disabled = false; btn.textContent = 'Enter Tunnel';
+          }
+        });
+        document.getElementById('copyTunnelCodeBtn').addEventListener('click', (e) => { if (activeTunnelCode) copyText(activeTunnelCode, '', e.currentTarget); });
+        document.getElementById('toggleScratchpadBtn').addEventListener('click', () => document.getElementById('scratchpadDrawer').classList.toggle('hidden'));
+        document.getElementById('scratchpadInput').addEventListener('input', (e) => {
+          const code = activeTunnelCode;
+          if (!code) return;
+          document.getElementById('scratchpadStatus').textContent = 'Typing...';
+          if (scratchpadDebounce) clearTimeout(scratchpadDebounce);
+          scratchpadDebounce = setTimeout(() => saveScratchpad(code, e.target.value), 500);
+        });
+        document.getElementById('openPollModalBtn').addEventListener('click', () => {
+          document.getElementById('pollQuestionInput').value = '';
+          document.getElementById('pollOpt1').value = '';
+          document.getElementById('pollOpt2').value = '';
+          document.getElementById('pollOpt3').value = '';
+          document.getElementById('pollModal').classList.remove('hidden');
+          document.getElementById('pollQuestionInput').focus();
+        });
+        document.getElementById('pollForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const q = document.getElementById('pollQuestionInput').value.trim();
+          const opts = [document.getElementById('pollOpt1').value.trim(), document.getElementById('pollOpt2').value.trim(), document.getElementById('pollOpt3').value.trim()].filter(Boolean);
+          if (!q || opts.length < 2) return;
+          document.getElementById('pollModal').classList.add('hidden');
+          await sendTunnelPoll(q, opts);
+        });
+        document.getElementById('closeWipeTunnelBtn').addEventListener('click', () => { if (activeTunnelCode) closeAndWipeTunnel(activeTunnelCode); });
+        document.getElementById('tunnelMessageForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const input = document.getElementById('tunnelMessageInput');
+          sendTunnelText(input.value);
+          input.value = '';
+          input.focus();
+        });
+
+        // Modals
+        document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+          btn.addEventListener('click', () => document.getElementById(btn.dataset.closeModal).classList.add('hidden'));
+        });
+        ['shareModal', 'addFriendModal', 'accountModal', 'joinTunnelModal', 'pollModal', 'deleteChoiceModal'].forEach((id) => {
+          document.getElementById(id).addEventListener('click', (e) => { if (e.target.id === id) e.target.classList.add('hidden'); });
+        });
+
+        window.addEventListener('offline', () => { state.offline = true; renderConnectionBar(); });
+        window.addEventListener('online', () => {
+          if (state.offline) { state.offline = false; renderConnectionBar(); flushOfflineQueue().then(syncWithCloud).then(syncActiveTunnels).then(syncVaultNotes); }
+        });
+      }
+
+      async function init() {
+        await openLocalDB();
+        const saved = await loadLocal();
+        if (saved && typeof saved === 'object') state = Object.assign(state, saved);
+
+        if (window.location.hash && window.location.hash.includes('#pair=')) {
+          const parsed = parseInviteInput(window.location.hash);
+          pendingPairId = parsed.id;
+          pendingOneTimeCode = parsed.once;
+          try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch (_) {}
+        }
+
+        wireEvents();
+        renderAll();
+
+        if (state.user && !state.locked) {
+          startPolling();
+          await syncWithCloud();
+          await syncVaultNotes();
+          if (state.openToNearby) updateNearbyPresence();
+          await processPendingInvite();
+        }
+      }
+
+      init();
+
+      // Register offline app cache when hosted on GitHub Pages (HTTPS)
+      if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
