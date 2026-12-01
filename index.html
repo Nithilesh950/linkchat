@@ -1160,6 +1160,7 @@
     </div>
     <div class="relative w-full max-w-2xl flex-1 my-4 rounded-3xl overflow-hidden bg-slate-900 border border-slate-800 flex items-center justify-center">
       <video id="remoteVideo" autoplay playsinline class="w-full h-full object-cover"></video>
+      <audio id="remoteAudio" autoplay playsinline class="hidden"></audio>
       <div id="voiceOnlyAvatar" class="hidden absolute inset-0 flex flex-col items-center justify-center text-slate-300">
         <div class="w-24 h-24 rounded-full bg-emerald-600/25 border-2 border-emerald-500 flex items-center justify-center text-3xl font-bold text-emerald-400" id="callAvatarInitials">--</div>
         <p class="text-xs text-slate-400 mt-3">Encrypted Voice Call</p>
@@ -2673,6 +2674,7 @@
           await syncSavedGroups();
           await syncVaultNotes();
           syncStories();
+            checkCallSignals();
           startPolling();
           showToast('Signed in as ' + record.user_id);
 
@@ -3831,7 +3833,8 @@
           }
 
           for (const grp of state.groups) {
-            const rows = await dbRequest(`messages?link_id=eq.${encodeURIComponent('group::' + grp.id)}&order=created_at.asc&limit=150`);
+            const rawRows = await dbRequest(`messages?link_id=eq.${encodeURIComponent('group::' + grp.id)}&order=created_at.desc&limit=150`);
+            const rows = Array.isArray(rawRows) ? rawRows.slice().reverse() : null;
             if (!Array.isArray(rows)) continue;
             if (!state.messages[grp.id]) state.messages[grp.id] = [];
 
@@ -3999,7 +4002,8 @@
 
           for (const contact of state.contacts) {
             const lid = pairLinkId(state.user.id, contact.id);
-            const rows = await dbRequest(`messages?link_id=eq.${encodeURIComponent(lid)}&order=created_at.asc&limit=200`);
+            const rawRows = await dbRequest(`messages?link_id=eq.${encodeURIComponent(lid)}&order=created_at.desc&limit=200`);
+            const rows = Array.isArray(rawRows) ? rawRows.slice().reverse() : null;
             if (!Array.isArray(rows)) continue;
             if (!state.messages[contact.id]) state.messages[contact.id] = [];
 
@@ -4269,52 +4273,141 @@
         } catch (_) {}
       }
 
-      // --- 1-on-1 Voice & Video Calls (WebRTC) ---
-      const ICE_SERVERS = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
+      // --- 1-on-1 Voice & Video Calls (Upgraded Dedicated Signaling + WebRTC) ---
+      const ICE_SERVERS = [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' },
+        { urls: 'stun:stun.cloudflare.com:3478' }
+      ];
+      let callSignalTimer = null;
+      let callDurationTimer = null;
+      let callStartedAt = 0;
 
       async function waitIceComplete(pc) {
         if (pc.iceGatheringState === 'complete') return;
         await new Promise((resolve) => {
-          const timer = setTimeout(resolve, 2200);
+          const timer = setTimeout(resolve, 3800);
           pc.addEventListener('icegatheringstatechange', () => {
             if (pc.iceGatheringState === 'complete') { clearTimeout(timer); resolve(); }
           });
         });
       }
 
+      async function writeCallSignal(contact, signalObj) {
+        const lid = pairLinkId(state.user.id, contact.id);
+        const encPayload = await encryptForPeer(JSON.stringify(signalObj), state.user.privJwk, contact.pubJwk, contact.id);
+        await dbRequest('tunnels', {
+          method: 'POST',
+          headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
+          body: {
+            code: 'CALL::' + lid,
+            host_id: state.user.id,
+            scratchpad: JSON.stringify(encPayload),
+            active: true,
+            created_at: new Date().toISOString()
+          }
+        });
+      }
+
+      async function clearCallSignal(contact) {
+        if (!contact || !state.user) return;
+        const lid = pairLinkId(state.user.id, contact.id);
+        dbRequest(`tunnels?code=eq.${encodeURIComponent('CALL::' + lid)}`, { method: 'DELETE' }).catch(() => {});
+      }
+
+      function attachPeerHandlers(pc, isVideo) {
+        pc.ontrack = (e) => {
+          const stream = (e.streams && e.streams[0]) ? e.streams[0] : new MediaStream([e.track]);
+          const rVid = document.getElementById('remoteVideo');
+          const rAud = document.getElementById('remoteAudio');
+          rAud.srcObject = stream;
+          rAud.play().catch(() => {});
+          if (isVideo) {
+            rVid.srcObject = stream;
+            rVid.play().catch(() => {});
+          }
+          startCallDurationClock();
+        };
+        pc.oniceconnectionstatechange = () => {
+          if (!peerConn) return;
+          const st = peerConn.iceConnectionState;
+          if (st === 'connected' || st === 'completed') {
+            startCallDurationClock();
+          } else if (st === 'failed') {
+            document.getElementById('activeCallStatus').textContent = 'Connection failed (strict Wi-Fi/network firewall)';
+          }
+        };
+      }
+
+      function startCallDurationClock() {
+        if (callDurationTimer) return;
+        callStartedAt = Date.now();
+        document.getElementById('activeCallStatus').textContent = 'Connected · 00:00';
+        callDurationTimer = setInterval(() => {
+          const sec = Math.floor((Date.now() - callStartedAt) / 1000);
+          const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+          const ss = String(sec % 60).padStart(2, '0');
+          document.getElementById('activeCallStatus').textContent = `Connected · ${mm}:${ss}`;
+        }, 1000);
+      }
+
       async function startCall(isVideo) {
         const contact = getActiveChatEntity();
         if (!contact || contact.isGroup || state.offline) return;
+
+        openCallOverlay(contact.name, isVideo, 'Requesting mic/camera...');
+        let actualVideo = isVideo;
+
         try {
-          localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: isVideo });
-        } catch (_) {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            throw new Error('Calls require HTTPS (works on your GitHub Pages link).');
+          }
+          try {
+            localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: isVideo });
+          } catch (err) {
+            if (isVideo) {
+              actualVideo = false;
+              localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+              document.getElementById('voiceOnlyAvatar').classList.remove('hidden');
+              document.getElementById('localVideo').classList.add('hidden');
+              document.getElementById('callToggleCamBtn').classList.add('hidden');
+            } else {
+              throw err;
+            }
+          }
+        } catch (err) {
+          document.getElementById('activeCallStatus').textContent = 'Mic/Camera blocked — allow permission in browser settings & try again.';
           return;
         }
+
         const callId = 'call_' + Date.now();
-        activeCall = { contact, isVideo, callId };
-        openCallOverlay(contact.name, isVideo, 'Calling...');
+        activeCall = { contact, isVideo: actualVideo, callId, role: 'caller' };
+        handledCallIds.add(callId);
+        document.getElementById('activeCallStatus').textContent = 'Calling...';
 
         peerConn = new RTCPeerConnection({ iceServers: ICE_SERVERS });
         localStream.getTracks().forEach((tr) => peerConn.addTrack(tr, localStream));
-        document.getElementById('localVideo').srcObject = localStream;
-        peerConn.ontrack = (e) => {
-          document.getElementById('remoteVideo').srcObject = e.streams[0];
-          document.getElementById('activeCallStatus').textContent = 'Connected';
-        };
-        peerConn.onconnectionstatechange = () => {
-          if (peerConn && ['disconnected', 'failed', 'closed'].includes(peerConn.connectionState)) endActiveCall(false);
-        };
+        if (actualVideo) {
+          const lVid = document.getElementById('localVideo');
+          lVid.srcObject = localStream;
+          lVid.play().catch(() => {});
+        }
+        attachPeerHandlers(peerConn, actualVideo);
 
         const offer = await peerConn.createOffer();
         await peerConn.setLocalDescription(offer);
         await waitIceComplete(peerConn);
 
-        await sendControlEvent(contact, {
-          kind: 'call_offer',
+        await writeCallSignal(contact, {
+          type: 'offer',
           callId,
-          isVideo,
-          sdp: peerConn.localDescription.sdp
+          from: state.user.id,
+          isVideo: actualVideo,
+          sdp: peerConn.localDescription.sdp,
+          ts: Date.now()
         });
+
+        startFastCallPolling();
       }
 
       function showIncomingCall(contact, offerPayload) {
@@ -4331,44 +4424,103 @@
         incomingCallData = null;
         document.getElementById('incomingCallModal').classList.add('hidden');
 
+        openCallOverlay(data.contact.name, Boolean(data.isVideo), 'Connecting...');
+        let actualVideo = Boolean(data.isVideo);
+
         try {
-          localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: Boolean(data.isVideo) });
+          try {
+            localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: actualVideo });
+          } catch (err) {
+            if (actualVideo) {
+              actualVideo = false;
+              localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+              document.getElementById('voiceOnlyAvatar').classList.remove('hidden');
+              document.getElementById('localVideo').classList.add('hidden');
+              document.getElementById('callToggleCamBtn').classList.add('hidden');
+            } else {
+              throw err;
+            }
+          }
         } catch (_) {
-          await sendControlEvent(data.contact, { kind: 'call_end', callId: data.callId });
+          document.getElementById('activeCallStatus').textContent = 'Mic/Camera blocked — allow permission in browser settings.';
+          await writeCallSignal(data.contact, { type: 'end', callId: data.callId, from: state.user.id, ts: Date.now() }).catch(() => {});
           return;
         }
 
-        activeCall = { contact: data.contact, isVideo: Boolean(data.isVideo), callId: data.callId };
-        openCallOverlay(data.contact.name, activeCall.isVideo, 'Connecting...');
-
+        activeCall = { contact: data.contact, isVideo: actualVideo, callId: data.callId, role: 'callee' };
         peerConn = new RTCPeerConnection({ iceServers: ICE_SERVERS });
         localStream.getTracks().forEach((tr) => peerConn.addTrack(tr, localStream));
-        document.getElementById('localVideo').srcObject = localStream;
-        peerConn.ontrack = (e) => {
-          document.getElementById('remoteVideo').srcObject = e.streams[0];
-          document.getElementById('activeCallStatus').textContent = 'Connected';
-        };
-        peerConn.onconnectionstatechange = () => {
-          if (peerConn && ['disconnected', 'failed', 'closed'].includes(peerConn.connectionState)) endActiveCall(false);
-        };
+        if (actualVideo) {
+          const lVid = document.getElementById('localVideo');
+          lVid.srcObject = localStream;
+          lVid.play().catch(() => {});
+        }
+        attachPeerHandlers(peerConn, actualVideo);
 
         await peerConn.setRemoteDescription({ type: 'offer', sdp: data.sdp });
         const answer = await peerConn.createAnswer();
         await peerConn.setLocalDescription(answer);
         await waitIceComplete(peerConn);
 
-        await sendControlEvent(data.contact, {
-          kind: 'call_answer',
+        await writeCallSignal(data.contact, {
+          type: 'answer',
           callId: data.callId,
-          sdp: peerConn.localDescription.sdp
+          from: state.user.id,
+          sdp: peerConn.localDescription.sdp,
+          ts: Date.now()
         });
+
+        startFastCallPolling();
       }
 
-      async function applyCallAnswer(payload) {
+      async function checkCallSignals() {
+        if (!state.user || state.offline) return;
         try {
-          await peerConn.setRemoteDescription({ type: 'answer', sdp: payload.sdp });
-          document.getElementById('activeCallStatus').textContent = 'Connected';
+          const rows = await dbRequest('tunnels?code=like.CALL::*&active=eq.true&select=*');
+          if (!Array.isArray(rows)) return;
+          const now = Date.now();
+
+          for (const row of rows) {
+            const lid = row.code.slice(6);
+            const parts = lid.split('::');
+            if (!parts.includes(state.user.id)) continue;
+            const peerId = parts[0] === state.user.id ? parts[1] : parts[0];
+            const contact = state.contacts.find((c) => c.id === peerId);
+            if (!contact || getChatPref(contact.id).blocked) continue;
+
+            let signal;
+            try {
+              const encObj = JSON.parse(row.scratchpad || '{}');
+              const plain = await decryptFromPeer(encObj.ciphertext, encObj.iv, state.user.privJwk, contact.pubJwk, contact.id);
+              signal = JSON.parse(plain);
+            } catch (_) { continue; }
+
+            if (!signal || signal.from === state.user.id) continue;
+            if (now - (signal.ts || 0) > 60000) continue;
+
+            if (signal.type === 'offer' && !activeCall && !incomingCallData && !handledCallIds.has(signal.callId)) {
+              handledCallIds.add(signal.callId);
+              showIncomingCall(contact, signal);
+            } else if (signal.type === 'answer' && activeCall && activeCall.callId === signal.callId && peerConn && !peerConn.currentRemoteDescription) {
+              try {
+                await peerConn.setRemoteDescription({ type: 'answer', sdp: signal.sdp });
+                document.getElementById('activeCallStatus').textContent = 'Connecting audio/video...';
+              } catch (_) {}
+            } else if (signal.type === 'end') {
+              if ((activeCall && activeCall.callId === signal.callId) || (incomingCallData && incomingCallData.callId === signal.callId)) {
+                endActiveCall(false);
+              }
+            }
+          }
         } catch (_) {}
+      }
+
+      function startFastCallPolling() {
+        if (callSignalTimer) clearInterval(callSignalTimer);
+        callSignalTimer = setInterval(() => {
+          if (activeCall || incomingCallData) checkCallSignals();
+          else { clearInterval(callSignalTimer); callSignalTimer = null; }
+        }, 1200);
       }
 
       function openCallOverlay(name, isVideo, statusText) {
@@ -4384,17 +4536,26 @@
       }
 
       function endActiveCall(notifyPeer = true) {
+        if (callSignalTimer) { clearInterval(callSignalTimer); callSignalTimer = null; }
+        if (callDurationTimer) { clearInterval(callDurationTimer); callDurationTimer = null; }
         document.getElementById('incomingCallModal').classList.add('hidden');
         document.getElementById('activeCallOverlay').classList.add('hidden');
-        if (notifyPeer && activeCall) {
-          sendControlEvent(activeCall.contact, { kind: 'call_end', callId: activeCall.callId });
+
+        const targetContact = (activeCall && activeCall.contact) || (incomingCallData && incomingCallData.contact);
+        const targetCallId = (activeCall && activeCall.callId) || (incomingCallData && incomingCallData.callId);
+
+        if (notifyPeer && targetContact && targetCallId) {
+          writeCallSignal(targetContact, { type: 'end', callId: targetCallId, from: state.user.id, ts: Date.now() })
+            .then(() => setTimeout(() => clearCallSignal(targetContact), 5000))
+            .catch(() => {});
+        } else if (targetContact) {
+          clearCallSignal(targetContact);
         }
-        if (notifyPeer && incomingCallData) {
-          sendControlEvent(incomingCallData.contact, { kind: 'call_end', callId: incomingCallData.callId });
-        }
+
         if (peerConn) { try { peerConn.close(); } catch (_) {} peerConn = null; }
         if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; }
         document.getElementById('remoteVideo').srcObject = null;
+        document.getElementById('remoteAudio').srcObject = null;
         document.getElementById('localVideo').srcObject = null;
         activeCall = null;
         incomingCallData = null;
