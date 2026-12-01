@@ -1,25 +1,27 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <radialGradient id="glow" cx="50%" cy="45%" r="55%">
-      <stop offset="0%" stop-color="#10b981" stop-opacity="0.22"/>
-      <stop offset="100%" stop-color="#020617" stop-opacity="0"/>
-    </radialGradient>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#020617"/>
+    </linearGradient>
+    <linearGradient id="frontBubble" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="backBubble" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#22d3ee"/>
+      <stop offset="100%" stop-color="#0891b2"/>
+    </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="116" fill="#020617"/>
-  <rect width="512" height="512" rx="116" fill="url(#glow)"/>
-  <!-- Subtle off-grid radio arcs -->
-  <path d="M132 184 A152 152 0 0 1 380 184" fill="none" stroke="#10b981" stroke-opacity="0.28" stroke-width="14" stroke-linecap="round"/>
-  <path d="M174 218 A100 100 0 0 1 338 218" fill="none" stroke="#22d3ee" stroke-opacity="0.38" stroke-width="12" stroke-linecap="round"/>
-  <!-- Stealth privacy shield -->
-  <path d="M256 128 L372 174 V266 C372 342 322 396 256 420 C190 396 140 342 140 266 V174 Z"
-        fill="#0f172a" stroke="#10b981" stroke-width="16" stroke-linejoin="round"/>
-  <!-- Anonymous off-grid mesh triangle + nodes inside shield -->
-  <line x1="256" y1="210" x2="206" y2="306" stroke="#22d3ee" stroke-width="10" stroke-linecap="round" stroke-opacity="0.85"/>
-  <line x1="256" y1="210" x2="306" y2="306" stroke="#22d3ee" stroke-width="10" stroke-linecap="round" stroke-opacity="0.85"/>
-  <line x1="206" y1="306" x2="306" y2="306" stroke="#10b981" stroke-width="10" stroke-linecap="round" stroke-opacity="0.85"/>
-  <circle cx="256" cy="210" r="22" fill="#10b981"/>
-  <circle cx="206" cy="306" r="18" fill="#22d3ee"/>
-  <circle cx="306" cy="306" r="18" fill="#22d3ee"/>
-  <!-- Keyhole glint at center node -->
-  <circle cx="256" cy="210" r="8" fill="#020617"/>
+  <rect width="512" height="512" rx="116" fill="url(#bgGrad)"/>
+  <!-- Friendly back chat bubble (cyan) -->
+  <path d="M292 124h64c44 0 80 32 80 72s-36 72-80 72h-8l18 36-46-24h-28c-44 0-80-32-80-72s36-84 80-84z"
+        fill="url(#backBubble)" fill-opacity="0.32" stroke="#22d3ee" stroke-width="10" stroke-linejoin="round"/>
+  <!-- Friendly front chat bubble (emerald) -->
+  <path d="M168 188h144c44 0 80 34 80 76s-36 76-80 76h-92l-58 34 16-44c-52-12-90-40-90-66 0-42 36-76 80-76z"
+        fill="url(#frontBubble)"/>
+  <!-- Three friendly typing dots inside front bubble -->
+  <circle cx="192" cy="264" r="16" fill="#020617"/>
+  <circle cx="240" cy="264" r="16" fill="#020617"/>
+  <circle cx="288" cy="264" r="16" fill="#020617"/>
 </svg>
