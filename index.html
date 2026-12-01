@@ -920,7 +920,7 @@
   <div id="accountModal" class="hidden fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-2xl max-h-[90vh] overflow-y-auto scrollbar-thin">
       <div class="flex items-center justify-between mb-4">
-        <h3 class="font-semibold text-base">Your Account</h3>
+        <h3 class="font-semibold text-base">Your Account <span class="text-[10px] font-mono text-slate-400 font-normal ml-1">v2.7</span></h3>
         <button data-close-modal="accountModal" type="button" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
@@ -1683,7 +1683,7 @@
         };
         try {
           const encObj = await encryptForPeer(JSON.stringify(payload), state.user.privJwk, state.user.pubJwk, 'self::' + state.user.id);
-          await dbRequest('tunnels', {
+          await dbRequest('tunnels?on_conflict=code', {
             method: 'POST',
             headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
             body: {
@@ -4253,7 +4253,7 @@
         if (!state.user || state.offline) return;
         const payload = { name: state.user.name, text: text.trim(), ts: Date.now() };
         try {
-          await dbRequest('tunnels', {
+          await dbRequest('tunnels?on_conflict=code', {
             method: 'POST',
             headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
             body: { code: 'STORY::' + state.user.id, host_id: state.user.id, scratchpad: JSON.stringify(payload), active: true, created_at: new Date().toISOString() }
@@ -4342,7 +4342,7 @@
         const code = 'PRES::' + state.user.id;
         const payload = { lastSeen: Date.now(), typingTo: typingToId || '', typingAt: typingToId ? Date.now() : 0 };
         try {
-          await dbRequest('tunnels', {
+          await dbRequest('tunnels?on_conflict=code', {
             method: 'POST',
             headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
             body: { code, host_id: state.user.id, scratchpad: JSON.stringify(payload), active: true, created_at: new Date().toISOString() }
@@ -4400,7 +4400,7 @@
       async function writeCallSignal(contact, signalObj) {
         const lid = pairLinkId(state.user.id, contact.id);
         const encPayload = await encryptForPeer(JSON.stringify(signalObj), state.user.privJwk, contact.pubJwk, contact.id);
-        await dbRequest('tunnels', {
+        await dbRequest('tunnels?on_conflict=code', {
           method: 'POST',
           headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
           body: {
@@ -4487,22 +4487,23 @@
         const callId = 'call_' + Date.now();
         activeCall = { contact, isVideo: actualVideo, callId, role: 'caller' };
         handledCallIds.add(callId);
-        document.getElementById('activeCallStatus').textContent = 'Calling...';
-
-        peerConn = new RTCPeerConnection({ iceServers: ICE_SERVERS });
-        localStream.getTracks().forEach((tr) => peerConn.addTrack(tr, localStream));
-        if (actualVideo) {
-          const lVid = document.getElementById('localVideo');
-          lVid.srcObject = localStream;
-          lVid.play().catch(() => {});
-        }
-        attachPeerHandlers(peerConn, actualVideo);
+        document.getElementById('activeCallStatus').textContent = 'Preparing secure call...';
 
         try {
+          peerConn = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+          localStream.getTracks().forEach((tr) => peerConn.addTrack(tr, localStream));
+          if (actualVideo) {
+            const lVid = document.getElementById('localVideo');
+            lVid.srcObject = localStream;
+            lVid.play().catch(() => {});
+          }
+          attachPeerHandlers(peerConn, actualVideo);
+
           const offer = await peerConn.createOffer();
           await peerConn.setLocalDescription(offer);
           await waitIceComplete(peerConn);
 
+          document.getElementById('activeCallStatus').textContent = 'Sending ring...';
           await writeCallSignal(contact, {
             type: 'offer',
             callId,
@@ -4537,7 +4538,9 @@
         openCallOverlay(data.contact.name, Boolean(data.isVideo), 'Connecting...');
         let actualVideo = Boolean(data.isVideo);
 
+        let listenOnly = false;
         try {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('no-media');
           try {
             localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: actualVideo });
           } catch (err) {
@@ -4552,14 +4555,23 @@
             }
           }
         } catch (_) {
-          document.getElementById('activeCallStatus').textContent = 'Mic/Camera blocked — allow permission in browser settings.';
-          await writeCallSignal(data.contact, { type: 'end', callId: data.callId, from: state.user.id, ts: Date.now() }).catch(() => {});
-          return;
+          // Do NOT end the call — connect in listen-only mode so caller isn't cut off
+          listenOnly = true;
+          actualVideo = false;
+          localStream = null;
+          document.getElementById('voiceOnlyAvatar').classList.remove('hidden');
+          document.getElementById('localVideo').classList.add('hidden');
+          document.getElementById('callToggleCamBtn').classList.add('hidden');
+          document.getElementById('activeCallStatus').textContent = 'Connecting (listen-only — mic not granted)...';
         }
 
         activeCall = { contact: data.contact, isVideo: actualVideo, callId: data.callId, role: 'callee' };
         peerConn = new RTCPeerConnection({ iceServers: ICE_SERVERS });
-        localStream.getTracks().forEach((tr) => peerConn.addTrack(tr, localStream));
+        if (localStream) {
+          localStream.getTracks().forEach((tr) => peerConn.addTrack(tr, localStream));
+        } else if (listenOnly) {
+          peerConn.addTransceiver('audio', { direction: 'recvonly' });
+        }
         if (actualVideo) {
           const lVid = document.getElementById('localVideo');
           lVid.srcObject = localStream;

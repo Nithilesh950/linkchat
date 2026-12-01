@@ -1,4 +1,4 @@
-const CACHE_NAME = 'linkchat-v2-14';
+const CACHE_NAME = 'linkchat-v2-16';
 const SHELL_FILES = ['./', './index.html', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -19,11 +19,10 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = event.request.url || '';
-  // Never cache live database requests
   if (url.includes('supabase.co') || event.request.method !== 'GET') return;
 
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: 'no-cache' })
       .then((res) => {
         if (res && res.status === 200) {
           const copy = res.clone();
