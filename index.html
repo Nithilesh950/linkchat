@@ -1660,6 +1660,106 @@
         document.getElementById('confirmActionModal').classList.remove('hidden');
       }
 
+
+      let selfSyncDebounce = null;
+      let lastAppliedSelfSyncTs = 0;
+
+      function queuePushSelfSync() {
+        if (!state.user || state.offline) return;
+        if (selfSyncDebounce) clearTimeout(selfSyncDebounce);
+        selfSyncDebounce = setTimeout(pushSelfSync, 350);
+      }
+
+      async function pushSelfSync() {
+        if (!state.user || state.offline) return;
+        const ts = Date.now();
+        lastAppliedSelfSyncTs = ts;
+        const payload = {
+          deletedChatIds: state.deletedChatIds || [],
+          deletedForMe: (state.deletedForMe || []).slice(-500),
+          ignoredIds: state.ignoredIds || [],
+          chatPrefs: state.chatPrefs || {},
+          updatedAt: ts
+        };
+        try {
+          const encObj = await encryptForPeer(JSON.stringify(payload), state.user.privJwk, state.user.pubJwk, 'self::' + state.user.id);
+          await dbRequest('tunnels', {
+            method: 'POST',
+            headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
+            body: {
+              code: 'SYNC::' + state.user.id,
+              host_id: state.user.id,
+              scratchpad: JSON.stringify(encObj),
+              active: true,
+              created_at: new Date().toISOString()
+            }
+          });
+        } catch (_) {}
+      }
+
+      async function pullSelfSync() {
+        if (!state.user || state.offline) return;
+        try {
+          const rows = await dbRequest(`tunnels?code=eq.${encodeURIComponent('SYNC::' + state.user.id)}&select=scratchpad`);
+          if (!Array.isArray(rows) || !rows[0] || !rows[0].scratchpad) return;
+          const encObj = JSON.parse(rows[0].scratchpad);
+          const plain = await decryptFromPeer(encObj.ciphertext, encObj.iv, state.user.privJwk, state.user.pubJwk, 'self::' + state.user.id);
+          const remote = JSON.parse(plain);
+          if (!remote || !remote.updatedAt || remote.updatedAt <= lastAppliedSelfSyncTs) return;
+
+          lastAppliedSelfSyncTs = remote.updatedAt;
+          let changed = false;
+
+          // Apply synced deleted chats across all devices
+          const remoteDelChats = Array.isArray(remote.deletedChatIds) ? remote.deletedChatIds : [];
+          if (JSON.stringify(remoteDelChats) !== JSON.stringify(state.deletedChatIds || [])) {
+            state.deletedChatIds = remoteDelChats;
+            changed = true;
+          }
+          const delChatSet = new Set(state.deletedChatIds);
+          const prevContactsLen = state.contacts.length;
+          const prevGroupsLen = (state.groups || []).length;
+          state.contacts = state.contacts.filter((c) => !delChatSet.has(c.id));
+          state.groups = (state.groups || []).filter((g) => !delChatSet.has(g.id));
+          delChatSet.forEach((cid) => {
+            if (state.messages[cid]) { delete state.messages[cid]; changed = true; }
+            if (state.activeContactId === cid) { state.activeContactId = null; changed = true; }
+          });
+          if (state.contacts.length !== prevContactsLen || (state.groups || []).length !== prevGroupsLen) changed = true;
+
+          // Apply synced deleted-for-me messages
+          const remoteDelMsgs = Array.isArray(remote.deletedForMe) ? remote.deletedForMe : [];
+          const mergedDelMsgs = [...new Set([...(state.deletedForMe || []), ...remoteDelMsgs])].slice(-500);
+          if (mergedDelMsgs.length !== (state.deletedForMe || []).length) {
+            state.deletedForMe = mergedDelMsgs;
+            const delMsgSet = new Set(mergedDelMsgs);
+            Object.keys(state.messages).forEach((cid) => {
+              const before = state.messages[cid].length;
+              state.messages[cid] = state.messages[cid].filter((m) => !delMsgSet.has(m.id));
+              if (state.messages[cid].length !== before) changed = true;
+            });
+          }
+
+          // Apply synced ignored requests & chat preferences (pin, mute, archive, block)
+          if (Array.isArray(remote.ignoredIds)) {
+            state.ignoredIds = [...new Set([...(state.ignoredIds || []), ...remote.ignoredIds])];
+            const ignSet = new Set(state.ignoredIds);
+            state.pendingRequests = (state.pendingRequests || []).filter((r) => !ignSet.has(r.id));
+          }
+          if (remote.chatPrefs && typeof remote.chatPrefs === 'object') {
+            state.chatPrefs = Object.assign({}, state.chatPrefs || {}, remote.chatPrefs);
+            changed = true;
+          }
+
+          if (changed) {
+            saveLocal(state);
+            renderRequests();
+            renderContacts();
+            renderRightPane();
+          }
+        } catch (_) {}
+      }
+
       function persist() {
         saveLocal(state);
       }
@@ -2670,6 +2770,7 @@
           sharedKeyCache.clear();
           persist();
           renderAll();
+          await pullSelfSync();
           await syncWithCloud();
           await syncSavedGroups();
           await syncVaultNotes();
@@ -2763,6 +2864,7 @@
         });
 
         state.deletedChatIds = (state.deletedChatIds || []).filter((x) => x !== friend.user_id);
+        queuePushSelfSync();
         state.contacts.unshift({ id: friend.user_id, name: friend.display_name, dp: parsedKey.dp || '', bio: parsedKey.bio || '', pubJwk: parsedKey.pub });
         if (!state.messages[friend.user_id]) state.messages[friend.user_id] = [];
         persist();
@@ -2973,6 +3075,7 @@
         state.messages[state.activeContactId] = list.filter((m) => !selectedMsgIds.has(m.id));
         exitSelectionMode();
         persist();
+        queuePushSelfSync();
         renderContacts();
         renderRightPane();
 
@@ -3769,6 +3872,7 @@
         });
 
         state.deletedChatIds = (state.deletedChatIds || []).filter((x) => x !== code);
+        queuePushSelfSync();
         if (!Array.isArray(state.groups)) state.groups = [];
         state.groups.unshift({ id: code, name: meta.name, members, admins: meta.admins });
         if (!state.messages[code]) state.messages[code] = [];
@@ -4394,18 +4498,24 @@
         }
         attachPeerHandlers(peerConn, actualVideo);
 
-        const offer = await peerConn.createOffer();
-        await peerConn.setLocalDescription(offer);
-        await waitIceComplete(peerConn);
+        try {
+          const offer = await peerConn.createOffer();
+          await peerConn.setLocalDescription(offer);
+          await waitIceComplete(peerConn);
 
-        await writeCallSignal(contact, {
-          type: 'offer',
-          callId,
-          from: state.user.id,
-          isVideo: actualVideo,
-          sdp: peerConn.localDescription.sdp,
-          ts: Date.now()
-        });
+          await writeCallSignal(contact, {
+            type: 'offer',
+            callId,
+            from: state.user.id,
+            isVideo: actualVideo,
+            sdp: peerConn.localDescription.sdp,
+            ts: Date.now()
+          });
+          document.getElementById('activeCallStatus').textContent = 'Ringing ' + contact.name + '...';
+        } catch (err) {
+          document.getElementById('activeCallStatus').textContent = 'Call failed to start: ' + ((err && err.message) || 'network error');
+          return;
+        }
 
         startFastCallPolling();
       }
@@ -4457,18 +4567,23 @@
         }
         attachPeerHandlers(peerConn, actualVideo);
 
-        await peerConn.setRemoteDescription({ type: 'offer', sdp: data.sdp });
-        const answer = await peerConn.createAnswer();
-        await peerConn.setLocalDescription(answer);
-        await waitIceComplete(peerConn);
+        try {
+          await peerConn.setRemoteDescription({ type: 'offer', sdp: data.sdp });
+          const answer = await peerConn.createAnswer();
+          await peerConn.setLocalDescription(answer);
+          await waitIceComplete(peerConn);
 
-        await writeCallSignal(data.contact, {
-          type: 'answer',
-          callId: data.callId,
-          from: state.user.id,
-          sdp: peerConn.localDescription.sdp,
-          ts: Date.now()
-        });
+          await writeCallSignal(data.contact, {
+            type: 'answer',
+            callId: data.callId,
+            from: state.user.id,
+            sdp: peerConn.localDescription.sdp,
+            ts: Date.now()
+          });
+        } catch (err) {
+          document.getElementById('activeCallStatus').textContent = 'Could not connect call: ' + ((err && err.message) || 'network error');
+          return;
+        }
 
         startFastCallPolling();
       }
@@ -4476,11 +4591,12 @@
       async function checkCallSignals() {
         if (!state.user || state.offline) return;
         try {
-          const rows = await dbRequest('tunnels?code=like.CALL::*&active=eq.true&select=*');
+          const rows = await dbRequest('tunnels?code=like.CALL*&active=eq.true&select=*');
           if (!Array.isArray(rows)) return;
           const now = Date.now();
 
           for (const row of rows) {
+            if (!row.code || !row.code.startsWith('CALL::')) continue;
             const lid = row.code.slice(6);
             const parts = lid.split('::');
             if (!parts.includes(state.user.id)) continue;
@@ -4567,10 +4683,11 @@
 
         pollTimer = setInterval(() => {
           if (!state.offline && state.user && !state.locked && !document.hidden) {
-            flushOfflineQueue().then(syncWithCloud).then(syncSavedGroups).then(syncActiveTunnels).then(syncVaultNotes);
+            pullSelfSync().then(flushOfflineQueue).then(syncWithCloud).then(syncSavedGroups).then(syncActiveTunnels).then(syncVaultNotes);
             pushMyPresence('');
             syncActivePeerPresence();
             syncStories();
+            checkCallSignals();
             if (state.openToNearby) updateNearbyPresence();
           }
         }, 3500);
@@ -4716,6 +4833,7 @@
         sharedKeyCache.clear();
         burnTimers.clear();
         sentReceipts.clear();
+        lastAppliedSelfSyncTs = 0;
         clearPersistentStorage();
         try { sessionStorage.removeItem(STORAGE_KEY); } catch (_) {}
         ['loginId', 'loginPassword', 'signupName', 'signupPassword', 'unlockPassword'].forEach((fid) => {
@@ -5002,17 +5120,17 @@
         document.getElementById('menuPinBtn').addEventListener('click', () => {
           if (!state.activeContactId) return;
           const p = getChatPref(state.activeContactId); p.pinned = !p.pinned;
-          persist(); renderContacts(); renderRightPane();
+          persist(); queuePushSelfSync(); renderContacts(); renderRightPane();
         });
         document.getElementById('menuMuteBtn').addEventListener('click', () => {
           if (!state.activeContactId) return;
           const p = getChatPref(state.activeContactId); p.muted = !p.muted;
-          persist(); renderContacts(); renderRightPane();
+          persist(); queuePushSelfSync(); renderContacts(); renderRightPane();
         });
         document.getElementById('menuArchiveBtn').addEventListener('click', () => {
           if (!state.activeContactId) return;
           const p = getChatPref(state.activeContactId); p.archived = !p.archived;
-          persist(); renderContacts(); renderRightPane();
+          persist(); queuePushSelfSync(); renderContacts(); renderRightPane();
         });
         document.getElementById('menuClearBtn').addEventListener('click', () => {
           if (!state.activeContactId) return;
@@ -5024,18 +5142,18 @@
               if (!state.deletedForMe.includes(m.id)) state.deletedForMe.push(m.id);
             });
             state.messages[state.activeContactId] = [];
-            persist(); renderContacts(); renderRightPane();
+            persist(); queuePushSelfSync(); renderContacts(); renderRightPane();
           });
         });
         document.getElementById('menuBlockBtn').addEventListener('click', () => {
           if (!state.activeContactId) return;
           const p = getChatPref(state.activeContactId); p.blocked = !p.blocked;
-          persist(); renderContacts(); renderRightPane();
+          persist(); queuePushSelfSync(); renderContacts(); renderRightPane();
         });
         document.getElementById('unblockQuickBtn').addEventListener('click', () => {
           if (!state.activeContactId) return;
           getChatPref(state.activeContactId).blocked = false;
-          persist(); renderContacts(); renderRightPane();
+          persist(); queuePushSelfSync(); renderContacts(); renderRightPane();
         });
         document.getElementById('menuDeleteChatBtn').addEventListener('click', () => {
           if (!state.activeContactId) return;
@@ -5069,19 +5187,19 @@
             state.groups = (state.groups || []).filter((g) => g.id !== id);
             delete state.messages[id];
             state.activeContactId = null;
-            persist(); renderContacts(); renderRightPane();
+            persist(); queuePushSelfSync(); renderContacts(); renderRightPane();
           });
         });
 
         // Offline Toggle
         document.getElementById('toggleOfflineBtn').addEventListener('click', () => {
           state.offline = !state.offline; persist(); renderConnectionBar();
-          if (!state.offline) flushOfflineQueue().then(syncWithCloud).then(syncSavedGroups).then(syncActiveTunnels).then(syncVaultNotes);
+          if (!state.offline) pullSelfSync().then(flushOfflineQueue).then(syncWithCloud).then(syncSavedGroups).then(syncActiveTunnels).then(syncVaultNotes);
           else showToast('Offline mode on — messages will queue with a clock icon', 'amber');
         });
         document.getElementById('quickReconnectBtn').addEventListener('click', () => {
           state.offline = false; persist(); renderConnectionBar();
-          flushOfflineQueue().then(syncWithCloud).then(syncSavedGroups).then(syncActiveTunnels).then(syncVaultNotes);
+          pullSelfSync().then(flushOfflineQueue).then(syncWithCloud).then(syncSavedGroups).then(syncActiveTunnels).then(syncVaultNotes);
         });
 
         // Share & Add Friend
@@ -5405,7 +5523,7 @@
 
         window.addEventListener('offline', () => { state.offline = true; renderConnectionBar(); });
         window.addEventListener('online', () => {
-          if (state.offline) { state.offline = false; renderConnectionBar(); flushOfflineQueue().then(syncWithCloud).then(syncSavedGroups).then(syncActiveTunnels).then(syncVaultNotes); }
+          if (state.offline) { state.offline = false; renderConnectionBar(); pullSelfSync().then(flushOfflineQueue).then(syncWithCloud).then(syncSavedGroups).then(syncActiveTunnels).then(syncVaultNotes); }
         });
       }
 
@@ -5426,6 +5544,7 @@
 
         if (state.user && !state.locked) {
           startPolling();
+          await pullSelfSync();
           await syncWithCloud();
           await syncSavedGroups();
           await syncVaultNotes();

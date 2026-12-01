@@ -1,4 +1,4 @@
-const CACHE_NAME = 'linkchat-v2-12';
+const CACHE_NAME = 'linkchat-v2-14';
 const SHELL_FILES = ['./', './index.html', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', (event) => {
